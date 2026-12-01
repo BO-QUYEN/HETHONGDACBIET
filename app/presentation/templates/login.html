@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0a5da8" />
+    <title>Đăng nhập · Hệ thống quản trị đặc biệt</title>
+    <link rel="icon" type="image/png" href="/static/images/system-logo.png" />
+    <link rel="apple-touch-icon" href="/static/images/system-logo.png" />
+    <link rel="preload" as="image" href="/static/login-hero-900.webp" imagesrcset="/static/login-hero-640.webp 640w, /static/login-hero-900.webp 900w" imagesizes="(max-width: 1024px) 100vw, 52vw" />
+    <link rel="stylesheet" href="/static/tailwind-built.css?v=1" />
+    <link rel="stylesheet" href="/static/styles.css?v=114" />
+    <link rel="stylesheet" href="/static/foundation.css" />
+  </head>
+  <body class="login-upgraded min-h-screen text-white antialiased">
+    <main class="min-h-screen p-3 sm:p-5">
+      <section class="login-stage mx-auto grid min-h-[calc(100vh-1.5rem)] max-w-7xl overflow-hidden shadow-2xl sm:min-h-[calc(100vh-2.5rem)] lg:grid-cols-[minmax(0,1.04fr)_minmax(360px,.96fr)]">
+        <div class="login-visual relative flex min-h-[360px] items-center justify-center p-4 sm:min-h-[520px] sm:p-7 lg:min-h-full">
+          <picture class="contents">
+            <source type="image/webp" srcset="/static/login-hero-640.webp 640w, /static/login-hero-900.webp 900w" sizes="(max-width: 1024px) 100vw, 52vw" />
+            <img class="login-hero-image h-full max-h-[calc(100vh-3rem)] w-full object-contain" src="/static/login-hero.png" width="900" height="1200" fetchpriority="high" decoding="async" alt="Ảnh minh họa hệ thống quản trị nội bộ" />
+          </picture>
+        </div>
+
+        <div class="login-panel-wrap flex min-w-0 items-center justify-center px-4 py-8 sm:px-8 lg:px-10">
+          <div class="w-full max-w-[34rem] min-w-0">
+            <div class="login-card-upgraded p-5 sm:p-8 lg:p-9">
+              <div class="login-brand-lockup">
+                <img class="login-logo" src="/static/images/system-logo-96.webp" width="96" height="96" decoding="async" alt="Logo hệ thống" />
+                <div>
+                  <h1 class="text-2xl font-extrabold leading-tight text-white sm:text-3xl">Hệ thống quản trị đặc biệt</h1>
+                </div>
+              </div>
+
+              <form id="login-form" class="mt-8 grid gap-5" action="/login" method="post">
+                <input type="hidden" name="csrf" value="{{ csrf }}" />
+                <label class="grid gap-2 text-sm font-extrabold text-sky-50">
+                  Tên đăng nhập
+                  <input class="form-control login-light-control" name="username" autocomplete="username" required minlength="3" maxlength="64" placeholder="Nhập tên đăng nhập" />
+                </label>
+                <label class="grid gap-2 text-sm font-extrabold text-sky-50">
+                  Mật khẩu
+                  <input id="login-password" class="form-control login-light-control" name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="Nhập mật khẩu" />
+                </label>
+                <button class="login-password-control" type="button" aria-controls="login-password" aria-pressed="false" hidden>Hiện mật khẩu</button>
+                <label class="remember-row">
+                  <input id="remember-login" name="remember_login" type="checkbox" />
+                  <span>Ghi nhớ tài khoản đăng nhập</span>
+                </label>
+                <button class="btn-primary login-submit w-full" type="submit">
+                  <span class="button-label">Đăng nhập</span>
+                  <span class="spinner"></span>
+                </button>
+                {% if error %}<div id="login-message" class="notice warning" role="alert">{{ error }}</div>{% endif %}
+                {% if notice %}<div class="notice" role="status">{{ notice }}</div>{% endif %}
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script defer src="/static/foundation.js"></script>
+  </body>
+</html>

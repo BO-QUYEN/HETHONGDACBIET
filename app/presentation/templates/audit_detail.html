@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block actions %}<a class="btn-secondary" href="/audit">Về nhật ký</a>{% endblock %}
+{% block content %}
+<section class="data-card foundation-card" id="event-details">
+  <h2 id="detail-title">Bản ghi {{ row.id }}</h2>
+  <dl class="foundation-grid">
+    <div><dt>Tài khoản</dt><dd>{{ row.username or '—' }}</dd></div>
+    <div><dt>Thời gian (Việt Nam)</dt><dd>{{ row.occurred_at | local_time }}</dd></div>
+    <div><dt>Phân hệ</dt><dd>{{ modules.get(row.module, row.module) }}</dd></div>
+    <div><dt>Hành động</dt><dd>{{ events.get(row.action, row.action) }}</dd></div>
+    <div><dt>Nội dung</dt><dd>{{ row.description }}</dd></div>
+    <div><dt>Kết quả</dt><dd>{{ results[row.result] }}</dd></div>
+    <div><dt>Mức độ</dt><dd>{{ severities[row.severity] }}</dd></div>
+    <div><dt>Request ID</dt><dd>{{ row.request_id }}</dd></div>
+  </dl>
+</section>
+{% endblock %}

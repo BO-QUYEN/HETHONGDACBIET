@@ -1,0 +1,104 @@
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from psycopg import Error
+from psycopg_pool import PoolTimeout
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
+
+from app.application.account import AccountService
+from app.application.audit import EVENTS, MODULES, RESULTS, SEVERITIES, AuditLogService, local_time
+from app.application.auth import AuthService
+from app.application.dashboard import DashboardService
+from app.data_access.repository import Repository
+from app.presentation.controllers import render, router
+from app.settings import Settings
+
+ROOT = Path(__file__).parent / "presentation"
+log = logging.getLogger("uvicorn.error")
+
+
+def create_app(settings=None, repository=None):
+    settings = settings or Settings.from_env()
+    repository = repository or Repository(settings.database_url)
+    audit = AuditLogService(repository)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        repository.pool.open()
+        try:
+            if settings.environment == "development" and not await run_in_threadpool(repository.admin_initialized):
+                from app.bootstrap import initialize
+                await run_in_threadpool(initialize, settings)
+            yield
+        finally:
+            repository.pool.close()
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.settings = settings
+    app.state.repository = repository
+    app.state.audit = audit
+    app.state.auth = AuthService(repository, audit, settings.environment == "production")
+    app.state.accounts = AccountService(repository, audit)
+    app.state.dashboard = DashboardService(repository)
+    templates = app.state.templates = Jinja2Templates(directory=ROOT / "templates")
+    templates.env.filters["local_time"] = local_time
+    templates.env.globals.update(events=EVENTS, modules=MODULES, results=RESULTS, severities=SEVERITIES)
+    app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+    app.include_router(router)
+
+    @app.middleware("http")
+    async def protection(request: Request, call_next):
+        request.state.request_id = uuid4()
+        try:
+            if request.method == "POST" and request.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
+                response = render(request, "error.html", 415, message="Định dạng biểu mẫu không hợp lệ.")
+            elif request.method == "POST" and (
+                not request.headers.get("content-length", "").isdigit()
+                or int(request.headers["content-length"]) > 8192
+            ):
+                response = render(request, "error.html", 413, message="Dữ liệu biểu mẫu vượt giới hạn.")
+            else:
+                response = await call_next(request)
+        except (Error, PoolTimeout):
+            audit.fallback(request.state.request_id, "system", "database_error", "failure")
+            response = render(request, "error.html", 503, message="Không thể kết nối cơ sở dữ liệu. Vui lòng thử lại.")
+        except Exception as error:
+            log.error("system_error request_id=%s type=%s", request.state.request_id, type(error).__name__)
+            await run_in_threadpool(audit.record, request.state.request_id, "system", "system_error",
+                                    result="failure", severity="error")
+            response = render(request, "error.html", 500, message="Hệ thống gặp lỗi. Vui lòng thử lại.")
+        response.headers["X-Request-ID"] = str(request.state.request_id)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            "font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        )
+        if not request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-store"
+        if settings.secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return response
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request, exc):
+        if exc.status_code == 303:
+            return RedirectResponse(exc.headers["Location"], status_code=303)
+        message = "Không tìm thấy trang." if exc.status_code == 404 else str(exc.detail)
+        return render(request, "error.html", exc.status_code, message=message)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request, exc):
+        return render(request, "error.html", 400, message="Dữ liệu gửi lên không hợp lệ.")
+
+    return app

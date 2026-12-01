@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="data-card foundation-card">
+  <h2>Xin chào, {{ account.full_name }}</h2>
+  <p>{{ account.username }} · {{ account.roles | join(', ') }}</p>
+  <dl class="foundation-grid">
+    <div><dt>Hệ thống</dt><dd><span class="status-light"></span> Hoạt động</dd></div>
+    <div><dt>Cơ sở dữ liệu</dt><dd><span class="status-light"></span> Đã kết nối</dd></div>
+    <div><dt>Giờ Việt Nam</dt><dd><time data-clock datetime="{{ now.isoformat() }}">{{ now | local_time }}</time></dd></div>
+    <div><dt>Đăng nhập gần nhất</dt><dd>{{ account.last_login_at | local_time }}</dd></div>
+    {% if stats %}
+    <div><dt>Lượt đăng nhập thành công</dt><dd>{{ stats.logins }}</dd></div>
+    <div><dt>Hoạt động đã lưu</dt><dd>{{ stats.activity }}</dd></div>
+    {% endif %}
+  </dl>
+</section>
+{% if stats %}
+<section class="data-card foundation-card">
+  <div class="section-heading"><h2>Hoạt động gần đây</h2><a class="btn-secondary" href="/audit">Xem nhật ký</a></div>
+  {% with rows=recent %}{% include 'audit_table.html' %}{% endwith %}
+</section>
+{% endif %}
+{% endblock %}
