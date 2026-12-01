@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: hethongdacbiet
+    runtime: docker
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: BASE_URL
+        sync: false

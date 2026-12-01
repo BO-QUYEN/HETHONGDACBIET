@@ -1,0 +1,61 @@
+:root {
+  --foundation-gap: 1rem;
+  --foundation-radius: .75rem;
+  --foundation-transition: 180ms ease;
+  --foundation-primary: #0a5da8;
+  --foundation-success: #166534;
+  --foundation-warning: #854d0e;
+  --foundation-error: #991b1b;
+}
+.foundation-card { margin-bottom: var(--foundation-gap); overflow-wrap: anywhere; animation: foundation-enter var(--foundation-transition); }
+.foundation-grid, .foundation-account { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--foundation-gap); margin-block: 1rem; }
+.foundation-grid dt { font-size: .85rem; color: #40566e; }
+.foundation-grid dd { font-weight: 700; margin-top: .25rem; }
+.foundation-grid label, .foundation-form label { display: grid; gap: .35rem; min-width: 0; }
+.foundation-form { display: grid; gap: var(--foundation-gap); margin-top: 1rem; }
+.foundation-form button { justify-self: start; }
+.foundation-filters .foundation-actions { align-self: end; }
+.foundation-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.foundation-pages { margin-top: 1rem; }
+.foundation-table { overflow-x: auto; max-width: 100%; }
+.foundation-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.foundation-table :is(th, td) { padding: .75rem; border-bottom: 1px solid #dce8f2; white-space: nowrap; }
+.foundation-table thead { background: #eaf4fc; color: #173f66; }
+.foundation-table a { color: var(--foundation-primary); text-decoration: underline; }
+.foundation-badge { display: inline-block; font-size: .8rem; font-weight: 700; padding: .22rem .55rem; border-radius: 1rem; background: #e0effe; color: #174478; }
+.foundation-badge.success { background: #dcfce7; color: var(--foundation-success); }
+.foundation-badge.warning { background: #fef3c7; color: var(--foundation-warning); }
+.foundation-badge.failure, .foundation-badge.error { background: #fee2e2; color: var(--foundation-error); }
+.foundation-notice, .foundation-empty { margin-bottom: 1rem; }
+.foundation-notice { animation: foundation-enter var(--foundation-transition); }
+.foundation-user { margin-top: .75rem; padding: .5rem; color: inherit; overflow-wrap: anywhere; }
+.foundation-user summary { display: flex; gap: .5rem; align-items: center; cursor: pointer; }
+.foundation-user p { padding-block: .4rem; }
+.foundation-user[open] p { animation: foundation-enter var(--foundation-transition); }
+.foundation-dialog { width: min(42rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); margin: auto; border-radius: var(--foundation-radius); padding: 1rem; overflow: auto; color: #173f66; }
+.foundation-dialog[open] { animation: foundation-enter var(--foundation-transition); }
+.foundation-dialog::backdrop { background: #102d4da8; }
+.foundation-dialog form { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
+.foundation-skeleton { margin-top: .8rem; height: 6rem; border-radius: var(--foundation-radius); background: #e0effe; animation: skeleton-pulse 1.3s ease infinite alternate; }
+.foundation-error { margin: 10vh auto; width: min(34rem, calc(100% - 2rem)); }
+.foundation-error p { margin-block: 1rem; overflow-wrap: anywhere; }
+.status-light { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: #16a34a; animation: skeleton-pulse 1.5s ease 3 alternate; }
+.login-password-control { color: var(--foundation-primary); text-decoration: underline; justify-self: start; min-height: 2.75rem; margin-block: -.7rem; }
+.login-stage, .menu-open nav { animation: foundation-enter var(--foundation-transition); }
+.login-submit.foundation-loading .spinner { display: inline-block; }
+@keyframes foundation-enter { from { opacity: .6; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes skeleton-pulse { from { opacity: .5; } to { opacity: 1; } }
+@media (max-width: 1023px) {
+  .app-main { width: 100%; }
+  .login-visual { min-height: 0; }
+  .login-hero-image { max-height: min(46vw, 19rem); }
+  .page-header { flex-wrap: wrap; }
+}
+@media (max-width: 430px) {
+  .login-brand-lockup { gap: .55rem; }
+  .login-logo { width: 3rem; height: 3rem; }
+  .login-brand-lockup h1 { font-size: 1.2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

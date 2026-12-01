@@ -1,0 +1,22 @@
+{% if rows %}
+<div class="foundation-table" tabindex="0" aria-label="Bảng nhật ký sử dụng">
+  <table class="data-table">
+    <thead><tr><th scope="col">Thời gian</th><th scope="col">Tài khoản</th><th scope="col">Phân hệ</th><th scope="col">Hành động</th><th scope="col">Kết quả</th><th scope="col">Mức độ</th><th scope="col">Chi tiết</th></tr></thead>
+    <tbody>{% for row in rows %}
+      <tr>
+        <td>{{ row.occurred_at | local_time }}</td><td>{{ row.username or '—' }}</td>
+        <td>{{ modules.get(row.module, row.module) }}</td><td>{{ events.get(row.action, row.action) }}</td>
+        <td><span class="foundation-badge {{ row.result }}">{{ results[row.result] }}</span></td>
+        <td><span class="foundation-badge {{ row.severity }}">{{ severities[row.severity] }}</span></td>
+        <td><a href="/audit/{{ row.id }}" data-audit-detail aria-label="Xem nhật ký {{ row.id }}">Xem</a></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+<dialog class="foundation-dialog" id="audit-dialog" aria-labelledby="detail-title">
+  <form method="dialog"><button class="btn-secondary">Đóng</button></form>
+  <div id="audit-preview" aria-live="polite"></div>
+</dialog>
+{% else %}
+<p class="foundation-empty">Không có nhật ký phù hợp.</p>
+{% endif %}

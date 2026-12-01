@@ -1,0 +1,20 @@
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Section:
+    path: str
+    title: str
+    icon: str
+    permission: str
+    group: str = ""
+
+
+DASHBOARD = Section("/", "Tổng quan", "dashboard", "dashboard.read")
+AUDIT = Section("/audit", "Nhật ký sử dụng", "audit", "audit.read")
+ACCOUNT = Section("/account", "Cấu hình tài khoản", "users", "account.manage", "Quản trị hệ thống")
+MENU = (DASHBOARD, AUDIT, ACCOUNT)
+
+
+def allowed(account, permission):
+    return bool(account and permission in account.permissions)

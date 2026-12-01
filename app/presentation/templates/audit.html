@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block actions %}
+{% if allowed(account, 'audit.export') %}<a class="btn-secondary" href="/audit/export?{{ query }}">Xuất CSV</a>{% endif %}
+{% endblock %}
+{% block content %}
+<section class="data-card foundation-card">
+  <form action="/audit" class="foundation-grid foundation-filters" data-audit-filter>
+    <label>Tìm kiếm<input class="form-control" name="q" type="search" maxlength="120" value="{{ selected.get('q', '') }}"></label>
+    <label>Tài khoản<input class="form-control" name="username" maxlength="64" value="{{ selected.get('username', '') }}"></label>
+    <label>Từ ngày<input class="form-control" name="start" type="date" value="{{ selected.get('start', '') }}"></label>
+    <label>Đến ngày<input class="form-control" name="end" type="date" value="{{ selected.get('end', '') }}"></label>
+    {% set labels = {'module': 'Phân hệ', 'action': 'Hành động', 'result': 'Kết quả', 'severity': 'Mức độ'} %}
+    {% for key, choices in filter_choices.items() %}
+    <label>{{ labels[key] }}
+      <select class="form-control" name="{{ key }}">
+        <option value="">Tất cả</option>
+        {% for value, label in choices.items() %}<option value="{{ value }}" {% if selected.get(key) == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+    <div class="foundation-actions">
+      <button class="btn-primary">Lọc nhật ký</button>
+      <a class="btn-secondary" href="/audit">Xóa bộ lọc</a>
+    </div>
+  </form>
+  <div id="audit-loading" hidden role="status"><span class="sr-only">Đang tải nhật ký…</span><div class="foundation-skeleton" aria-hidden="true"></div></div>
+  <div id="audit-results">
+    {% include 'audit_table.html' %}
+    <nav class="foundation-actions foundation-pages" aria-label="Phân trang nhật ký">
+      {% if previous %}<a class="btn-secondary" href="/audit?{{ previous }}">Trang trước</a>{% endif %}
+      <span>Trang {{ page }}</span>
+      {% if next_page %}<a class="btn-secondary" href="/audit?{{ next_page }}">Trang tiếp</a>{% endif %}
+      <a class="btn-secondary" href="/audit?{{ query }}">Làm mới</a>
+    </nav>
+  </div>
+</section>
+{% endblock %}

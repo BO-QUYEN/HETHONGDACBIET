@@ -1,0 +1,153 @@
+from datetime import UTC
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from app.application.audit import audit_filters, safe_cell
+from app.core.security import hasher
+from app.main import create_app
+from app.settings import Settings
+
+
+def sign_in(client, password="admin"):
+    client.get("/login")
+    return client.post("/login", data={"username": "admin", "password": password,
+                                        "csrf": client.cookies["csrf"]}, follow_redirects=False)
+
+
+def events(database):
+    with psycopg.connect(database[0]) as db:
+        return db.execute("select action, result from admin_core.audit_logs order by id").fetchall()
+
+
+def test_session_login_errors_logout_and_audit(client, database):
+    assert client.get("/account", follow_redirects=False).headers["location"] == "/login?notice=expired"
+    assert sign_in(client, "wrong-password").status_code == 401
+    response = sign_in(client)
+    assert response.status_code == 303
+    assert "HttpOnly" in response.headers["set-cookie"]
+    assert client.get("/").status_code == 200
+    assert client.get("/health").json() == {"status": "ok"}
+    assert client.post("/logout", data={"csrf": "bad"}).status_code == 403
+    assert client.post("/logout", data={"csrf": client.cookies["csrf"]}, follow_redirects=False).status_code == 303
+    assert client.get("/audit", follow_redirects=False).status_code == 303
+    assert ("login", "failure") in events(database)
+    assert ("login", "success") in events(database)
+    assert ("logout", "success") in events(database)
+
+
+def test_profile_password_and_expiry(client, database):
+    assert sign_in(client).status_code == 303
+    token = client.cookies["session"]
+    csrf = client.cookies["csrf"]
+    assert client.post("/account/profile", data={"csrf": csrf, "full_name": "<script>alert(1)</script>"}).status_code == 200
+    assert "&lt;script&gt;" in client.get("/account").text
+    fields = {"csrf": csrf, "current": "bad", "new": "valid-phrase-824!", "confirmation": "valid-phrase-824!"}
+    assert client.post("/account/password", data=fields).status_code == 400
+    fields["current"] = "admin"
+    response = client.post("/account/password", data=fields, follow_redirects=False)
+    assert response.headers["location"] == "/login?notice=changed"
+    client.cookies.set("session", token, domain="testserver.local", path="/")
+    assert client.get("/account", follow_redirects=False).status_code == 303
+    assert sign_in(client, fields["new"]).status_code == 303
+    with psycopg.connect(database[0]) as db:
+        db.execute("update admin_core.sessions set expires_at = now() - interval '1 second'")
+    assert client.get("/account", follow_redirects=False).status_code == 303
+    assert ("profile_update", "success") in events(database)
+    assert ("password_change", "success") in events(database)
+
+
+def test_permissions_rls_and_atomic_profile(client, database):
+    assert sign_in(client).status_code == 303
+    with psycopg.connect(database[0], autocommit=True) as db:
+        db.execute("set role foundation_test_guest")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("select * from admin_core.audit_logs")
+        db.execute("reset role")
+        db.execute("grant usage on schema admin_core to foundation_test_guest")
+        db.execute("grant select on admin_core.audit_logs to foundation_test_guest")
+        db.execute("set role foundation_test_guest")
+        assert db.execute("select count(*) from admin_core.audit_logs").fetchone()[0] == 0
+        db.execute("reset role")
+        db.execute("set role foundation_test_web")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.execute("delete from admin_core.audit_logs")
+        db.execute("reset role")
+        db.execute("delete from admin_core.user_roles")
+    assert client.get("/audit/export").status_code == 403
+    assert client.get("/account").status_code == 403
+    with psycopg.connect(database[0]) as db:
+        db.execute("insert into admin_core.user_roles select id, 'super_admin' from admin_core.users")
+        db.execute("revoke insert on admin_core.audit_logs from admin_app")
+    response = client.post("/account/profile", data={"csrf": client.cookies["csrf"], "full_name": "rollback"})
+    assert response.status_code == 503
+    with psycopg.connect(database[0]) as db:
+        assert db.execute("select full_name from admin_core.users").fetchone()[0] != "rollback"
+
+
+def test_audit_filter_pagination_export_and_login_limit(client, database):
+    assert sign_in(client).status_code == 303
+    with psycopg.connect(database[0]) as db:
+        db.execute("""
+            insert into admin_core.audit_logs (username, module, action, description, result, severity, request_id)
+            select 'admin', 'account', 'profile_update', 'fixture-note-' || n, 'success', 'info', gen_random_uuid()
+            from generate_series(1, 28) n
+        """)
+    query = "username=admin&action=profile_update&module=account&result=success&severity=info&q=fixture-note"
+    response = client.get(f"/audit?{query}")
+    assert response.text.count("data-audit-detail") == 25
+    assert "Trang tiếp" in response.text
+    assert client.get(f"/audit?page=2&{query}").text.count("data-audit-detail") == 3
+    assert client.get(f"/audit/export?{query}").text.count("fixture-note-") == 28
+    assert client.get("/audit?start=invalid").status_code == 400
+    for _ in range(7):
+        assert sign_in(client, "bad").status_code == 401
+    assert sign_in(client, "bad").status_code == 429
+
+
+def test_time_and_csv_sanitization():
+    filters = audit_filters({"start": "2026-12-01", "end": "2026-12-01"})
+    assert filters["start"].astimezone(UTC).isoformat() == "2026-11-30T17:00:00+00:00"
+    assert filters["end"].astimezone(UTC).isoformat() == "2026-12-01T17:00:00+00:00"
+    assert safe_cell("  =1+1").startswith("'")
+    assert safe_cell("\nTEXT").startswith("'")
+
+
+def test_production_credentials_and_secure_cookie(clean_database):
+    admin_dsn, runtime = clean_database
+    settings = Settings(runtime, "https://testserver", "production")
+    with TestClient(create_app(settings), base_url=settings.base_url) as browser:
+        browser.get("/login")
+        password = "valid-phrase-824!"
+        fields = {"username": "admin", "password": "admin", "csrf": browser.cookies["__Host-csrf"]}
+        assert browser.post("/login", data=fields).status_code == 401
+        with psycopg.connect(admin_dsn) as db:
+            db.execute("update admin_core.users set password_hash = %s", (hasher.hash(password),))
+        fields["password"] = password
+        response = browser.post("/login", data=fields, follow_redirects=False)
+        assert response.status_code == 303
+        session = response.headers.get_list("set-cookie")[0]
+        assert session.startswith("__Host-session=")
+        assert "Secure" in session and "HttpOnly" in session and "SameSite=strict" in session
+        assert response.headers["Strict-Transport-Security"] == "max-age=31536000"
+
+
+def test_development_start_seeds_once(clean_database, monkeypatch):
+    admin_dsn, runtime = clean_database
+    settings = Settings(runtime, "http://testserver", "development")
+    with psycopg.connect(admin_dsn) as db:
+        db.execute("delete from admin_core.users where username = 'admin'")
+    with TestClient(create_app(settings)) as browser:
+        assert sign_in(browser).status_code == 303
+    changed_hash = hasher.hash("valid-phrase-824!")
+    with psycopg.connect(admin_dsn) as db:
+        original_id = db.execute("""
+            update admin_core.users set password_hash = %s where username = 'admin'
+            returning id
+        """, (changed_hash,)).fetchone()[0]
+    monkeypatch.delenv("MIGRATION_DATABASE_URL")
+    with TestClient(create_app(settings)) as browser:
+        assert sign_in(browser, "valid-phrase-824!").status_code == 303
+    with psycopg.connect(admin_dsn) as db:
+        assert db.execute("select id from admin_core.users where username = 'admin'").fetchall() == [(original_id,)]
