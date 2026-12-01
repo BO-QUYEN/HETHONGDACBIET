@@ -12,7 +12,7 @@ Ngày 01/12/2026 · Nhánh `codex/admin-foundation`
 | Giao diện | Chromium ở 320, 375, 390, 430, 768, 1024, 1280, 1440 và 1920px. WebKit ở 390 và 768px. Kiểm tra thêm 844×390, không tràn ngang toàn trang và không phát hiện lỗi JavaScript trong luồng Playwright. Ảnh local lưu ở `test-results/`. |
 | Nhận diện | Đối chiếu byte các tệp logo, ảnh đăng nhập và CSS bằng bản gốc tại commit WEB_BRCD ghi trong tài liệu kiến trúc. Kiểm tra ảnh chụp trực quan trên các nhóm kích thước màn hình. |
 | Cấu hình | Render Blueprint đạt kiểm tra JSON Schema chính thức. Workflow YAML đọc được, Python bytecode compile và kiểm tra cú pháp JS đạt. |
-| Docker và GitHub Actions | Dockerfile và workflow đã chuẩn bị. Docker CLI chưa có trong môi trường này. GitHub từ chối quyền ghi của kết nối hiện tại nên chưa có workflow run. |
+| Docker và GitHub Actions | Docker CLI chưa có trong môi trường cục bộ. Workflow GitHub Actions chạy lại bộ kiểm thử và build, rồi kiểm tra import ứng dụng trong image. [Xem kết quả CI của nhánh](https://github.com/BO-QUYEN/HETHONGDACBIET/actions?query=branch%3Acodex%2Fadmin-foundation). |
 | Supabase và Render đích | Chưa kiểm tra kết nối hoặc deploy vì chưa có project và thông số môi trường đích. |
 
 Pytest báo một cảnh báo deprecation từ Starlette TestClient về alias AnyIO. Cảnh báo này không gây lỗi kiểm thử.
