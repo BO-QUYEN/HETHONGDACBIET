@@ -26,4 +26,4 @@ Cấu hình cần điền gồm project Supabase, DSN quản trị và DSN runti
 Tham khảo [kết nối Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres) và [Render Blueprint](https://render.com/docs/blueprint-spec).
 ## Trình duyệt từ xa eOffice
 
-Áp dụng migration `20261207030242_remote_browser_permission.sql` ở môi trường cần bật tính năng. Đặt secret `BROWSERLESS_TOKEN` trong Render với tài khoản Browserless được phép xử lý phiên eOffice và có Live URL cùng reconnect trong 5 phút. Mỗi lần mở tạo phiên trình duyệt riêng. Người dùng đăng nhập trực tiếp với VNPT trong phiên đó.
+Áp dụng migration `20261207030242_remote_browser_permission.sql` ở môi trường cần bật tính năng. Đặt secret `BROWSERLESS_TOKEN` trong Render với tài khoản Browserless được phép xử lý phiên eOffice và hỗ trợ Live URL cùng reconnect. Mỗi lần mở tạo phiên trình duyệt riêng. Người dùng đăng nhập trực tiếp với VNPT trong phiên xem tối đa 90 giây.
