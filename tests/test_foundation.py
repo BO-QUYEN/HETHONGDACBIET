@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.application.audit import audit_filters, safe_cell
+from app.application.remote_browser import RemoteBrowserUnavailable
 from app.core.security import hasher
 from app.main import create_app
 from app.settings import Settings
@@ -31,6 +32,8 @@ def test_eoffice_browser_is_permission_gated_and_embeds_viewer(client, database,
     monkeypatch.setattr(client.app.state, "settings", replace(
         client.app.state.settings, browserless_token="test-token",
     ))
+    assert 'id="eoffice-autostart"' in client.get(path).text
+    assert "/static/eoffice.js" in client.get(path).text
     viewer = "https://production-sfo.browserless.io/example/live/index.html"
     monkeypatch.setattr("app.presentation.controllers.open_eoffice", lambda token: viewer)
     assert client.post(path, data={"csrf": "invalid"}).status_code == 403
@@ -40,6 +43,15 @@ def test_eoffice_browser_is_permission_gated_and_embeds_viewer(client, database,
     assert "test-token" not in response.text
     assert "frame-src https://production-sfo.browserless.io" in response.headers["content-security-policy"]
     assert response.headers["cache-control"] == "no-store"
+
+    def unavailable(token):
+        raise RemoteBrowserUnavailable("connect")
+
+    monkeypatch.setattr("app.presentation.controllers.open_eoffice", unavailable)
+    failure = client.post(path, data={"csrf": client.cookies["csrf"]})
+    assert failure.status_code == 503
+    assert "Thử lại" in failure.text
+    assert 'id="eoffice-autostart"' not in failure.text
 
     with psycopg.connect(database[0]) as db:
         db.execute("delete from admin_core.user_roles")

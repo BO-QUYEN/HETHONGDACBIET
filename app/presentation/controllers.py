@@ -1,3 +1,4 @@
+from logging import getLogger
 from secrets import token_urlsafe
 from urllib.parse import urlencode
 
@@ -10,6 +11,7 @@ from app.application.remote_browser import RemoteBrowserUnavailable, open_eoffic
 from app.core.security import csrf_valid
 
 router = APIRouter()
+log = getLogger("uvicorn.error")
 
 
 def redirect(path, status=303):
@@ -204,9 +206,11 @@ def eoffice_session(request: Request, account=Depends(require(EOFFICE.permission
     token = request.app.state.settings.browserless_token
     try:
         if not token:
-            raise RemoteBrowserUnavailable
+            raise RemoteBrowserUnavailable("configuration")
         viewer = open_eoffice(token)
-    except RemoteBrowserUnavailable:
+    except RemoteBrowserUnavailable as error:
+        log.warning("eoffice_session_unavailable request_id=%s stage=%s",
+                    request.state.request_id, error)
         request.app.state.audit.record(request.state.request_id, "browser", "access", account,
                                        result="failure", severity="warning")
         return render(request, "eoffice.html", status=503, section=EOFFICE, account=account,
