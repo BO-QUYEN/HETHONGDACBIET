@@ -1,7 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
 from hashlib import sha256
-from os import getenv
 from pathlib import Path
 from uuid import uuid4
 
@@ -56,7 +55,7 @@ def create_app(settings=None, repository=None):
     templates.env.globals["foundation_css_version"] = sha256(
         (ROOT / "static" / "foundation.css").read_bytes()
     ).hexdigest()[:16]
-    templates.env.globals["app_version"] = getenv("RENDER_GIT_COMMIT", "")[:7] or "dev"
+    templates.env.globals["app_version"] = "1.0.0"
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
     app.include_router(router)
 

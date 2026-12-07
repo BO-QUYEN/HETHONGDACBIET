@@ -34,8 +34,15 @@
 .foundation-user summary .user-avatar { flex: none; }
 .foundation-user-label { display: grid; min-width: 0; }
 .foundation-user summary strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.foundation-version { font-size: .75rem; color: #40566e; }
-.foundation-panel-version { display: none; }
+.foundation-sidebar-version {
+  margin: .5rem 0 0;
+  padding: .5rem .25rem 0;
+  border-top: 1px solid #dce8f2;
+  color: #40566e;
+  font-size: .75rem;
+  text-align: center;
+  white-space: nowrap;
+}
 .foundation-user p { padding-block: .4rem; }
 .foundation-user[open] p { animation: foundation-enter var(--foundation-transition); }
 .foundation-user-panel { padding: .5rem; }
@@ -86,13 +93,12 @@
   .sidebar.menu-open .foundation-sidebar-header .brand-logo { width: 5rem; height: 5rem; }
   .sidebar:not(.menu-open) .foundation-sidebar-header .brand-logo { width: 2.75rem; height: 2.75rem; }
   .sidebar:not(.menu-open) .foundation-sidebar-header .menu-button { position: static !important; }
-  .sidebar .sidebar-bottom.foundation-sidebar-account {
+  .sidebar .sidebar-bottom.foundation-sidebar-footer {
     display: block !important;
     margin-top: auto;
     padding-top: .75rem;
   }
   .sidebar:not(.menu-open) .foundation-user-label { display: none; }
-  .sidebar:not(.menu-open) .foundation-panel-version { display: block; }
   .sidebar:not(.menu-open):has(.foundation-user[open]) {
     overflow: visible !important;
     z-index: 20;
