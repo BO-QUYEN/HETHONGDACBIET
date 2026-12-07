@@ -18,6 +18,8 @@ from app.application.account import AccountService
 from app.application.audit import EVENTS, MODULES, RESULTS, SEVERITIES, AuditLogService, local_time
 from app.application.auth import AuthService
 from app.application.dashboard import DashboardService
+from app.application.permissions import EOFFICE
+from app.application.remote_browser import VIEWER_ORIGIN
 from app.data_access.repository import Repository
 from app.presentation.controllers import render, router
 from app.settings import Settings
@@ -89,6 +91,9 @@ def create_app(settings=None, repository=None):
             "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
             "font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         )
+        if request.url.path == EOFFICE.path and request.method == "POST" and response.status_code == 200:
+            response.headers["Content-Security-Policy"] += f"; frame-src {VIEWER_ORIGIN}"
+            response.headers["Referrer-Policy"] = "no-referrer"
         if not request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-store"
         if settings.secure:

@@ -19,7 +19,7 @@ EVENTS = {
     "rate_limit": "Giới hạn đăng nhập", "export": "Xuất nhật ký",
 }
 MODULES = {"auth": "Đăng nhập", "dashboard": "Tổng quan", "audit": "Nhật ký sử dụng",
-           "account": "Cấu hình tài khoản", "system": "Hệ thống"}
+           "account": "Cấu hình tài khoản", "system": "Hệ thống", "browser": "Trình duyệt"}
 RESULTS = {"success": "Thành công", "failure": "Thất bại"}
 SEVERITIES = {"info": "Thông tin", "warning": "Cảnh báo", "error": "Lỗi"}
 FILTER_CHOICES = {"module": MODULES, "action": EVENTS, "result": RESULTS, "severity": SEVERITIES}

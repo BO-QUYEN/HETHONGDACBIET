@@ -18,6 +18,14 @@
 .foundation-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .foundation-pages { margin-top: 1rem; }
 .foundation-table { overflow-x: auto; max-width: 100%; }
+.foundation-remote-browser {
+  display: block;
+  width: 100%;
+  height: clamp(22rem, 76dvh, 64rem);
+  margin-block: .75rem;
+  border: 1px solid #dce8f2;
+  border-radius: .65rem;
+}
 .foundation-table table { width: 100%; border-collapse: collapse; text-align: left; }
 .foundation-table :is(th, td) { padding: .75rem; border-bottom: 1px solid #dce8f2; white-space: nowrap; }
 .foundation-table thead { background: #eaf4fc; color: #173f66; }

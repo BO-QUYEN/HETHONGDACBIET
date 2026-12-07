@@ -22,9 +22,9 @@ def database(monkeypatch_session):
     parsed = urlsplit(dsn)
     assert parsed.hostname in {"localhost", "127.0.0.1"}
     assert parsed.path == "/admin_foundation_test"
-    migration = next(Path("supabase/migrations").glob("*.sql")).read_text(encoding="utf-8")
     with psycopg.connect(dsn, autocommit=True) as db:
-        db.execute(migration)
+        for migration in sorted(Path("supabase/migrations").glob("*.sql")):
+            db.execute(migration.read_text(encoding="utf-8"))
         db.execute("create role foundation_test_web login password 'runtime-test-only' in role admin_app")
         db.execute("create role foundation_test_guest")
     netloc = f"foundation_test_web:runtime-test-only@{parsed.hostname}:{parsed.port or 5432}"
