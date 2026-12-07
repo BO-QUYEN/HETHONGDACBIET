@@ -23,7 +23,6 @@
     <div class="foundation-sidebar-header">
       <a class="brand-link" href="/" aria-label="Hệ thống quản trị đặc biệt">
         <img class="brand-logo" src="/static/images/system-logo-96.webp" width="96" height="96" alt="Logo hệ thống">
-        <p class="brand-title">HỆ THỐNG QUẢN TRỊ ĐẶC BIỆT</p>
       </a>
       <button class="menu-button lg:hidden" id="menu-button" type="button" aria-label="Menu điều hướng" aria-controls="main-navigation" aria-expanded="false"><span></span><span></span><span></span></button>
     </div>
@@ -48,9 +47,16 @@
     </nav>
     <div class="sidebar-bottom foundation-sidebar-account" id="sidebar-account">
       <details class="foundation-user">
-        <summary aria-label="Tài khoản {{ account.full_name }}"><span class="user-avatar compact" aria-hidden="true">{{ account.full_name[0] }}</span><strong>{{ account.full_name }}</strong></summary>
+        <summary aria-label="Tài khoản {{ account.full_name }}, phiên bản {{ app_version }}">
+          <span class="user-avatar compact" aria-hidden="true">{{ account.full_name[0] }}</span>
+          <span class="foundation-user-label">
+            <strong>{{ account.full_name }}</strong>
+            <small class="foundation-version">Phiên bản {{ app_version }}</small>
+          </span>
+        </summary>
         <div class="foundation-user-panel">
           <p>{{ account.username }} · {{ account.roles | join(', ') }}</p>
+          <small class="foundation-version foundation-panel-version">Phiên bản {{ app_version }}</small>
           <form action="/logout" method="post">
             <input type="hidden" name="csrf" value="{{ csrf }}">
             <button class="dropdown-action danger">Đăng xuất</button>
