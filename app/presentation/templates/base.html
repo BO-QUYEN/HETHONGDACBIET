@@ -20,8 +20,8 @@
 </svg>
 <div class="app-shell min-h-screen">
   <aside class="sidebar border-b border-sky-100 bg-sky-50 px-4 py-3 shadow-lg lg:px-5 lg:py-6" id="sidebar">
-    <div class="flex items-center justify-between gap-3 lg:block">
-      <a class="brand-link flex min-w-0 items-center gap-3 lg:mb-8" href="/">
+    <div class="foundation-sidebar-header">
+      <a class="brand-link" href="/" aria-label="Hệ thống quản trị đặc biệt">
         <img class="brand-logo" src="/static/images/system-logo-96.webp" width="96" height="96" alt="Logo hệ thống">
         <p class="brand-title">HỆ THỐNG QUẢN TRỊ ĐẶC BIỆT</p>
       </a>
@@ -45,15 +45,19 @@
         {% endif %}
       {% endfor %}
       </div>
-      <details class="foundation-user">
-        <summary><span class="user-avatar compact">{{ account.full_name[0] }}</span><strong>{{ account.full_name }}</strong></summary>
-        <p>{{ account.username }} · {{ account.roles | join(', ') }}</p>
-        <form action="/logout" method="post">
-          <input type="hidden" name="csrf" value="{{ csrf }}">
-          <button class="dropdown-action danger">Đăng xuất</button>
-        </form>
-      </details>
     </nav>
+    <div class="sidebar-bottom foundation-sidebar-account" id="sidebar-account">
+      <details class="foundation-user">
+        <summary aria-label="Tài khoản {{ account.full_name }}"><span class="user-avatar compact" aria-hidden="true">{{ account.full_name[0] }}</span><strong>{{ account.full_name }}</strong></summary>
+        <div class="foundation-user-panel">
+          <p>{{ account.username }} · {{ account.roles | join(', ') }}</p>
+          <form action="/logout" method="post">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="dropdown-action danger">Đăng xuất</button>
+          </form>
+        </div>
+      </details>
+    </div>
   </aside>
   <main class="app-main flex min-h-screen min-w-0 flex-col px-4 pb-6 pt-4 sm:px-6 lg:px-8 lg:pt-6 xl:px-10">
     <header class="page-header">

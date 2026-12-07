@@ -28,10 +28,14 @@
 .foundation-badge.failure, .foundation-badge.error { background: #fee2e2; color: var(--foundation-error); }
 .foundation-notice, .foundation-empty { margin-bottom: 1rem; }
 .foundation-notice { animation: foundation-enter var(--foundation-transition); }
-.foundation-user { margin-top: .75rem; padding: .5rem; color: inherit; overflow-wrap: anywhere; }
-.foundation-user summary { display: flex; gap: .5rem; align-items: center; cursor: pointer; }
+.foundation-user { position: relative; min-width: 0; color: inherit; overflow-wrap: anywhere; }
+.foundation-user summary { display: flex; gap: .65rem; align-items: center; min-height: 2.75rem; padding: .35rem .5rem; border-radius: .65rem; cursor: pointer; }
+.foundation-user summary:hover, .foundation-user[open] summary { background: #eaf4fc; }
+.foundation-user summary .user-avatar { flex: none; }
+.foundation-user summary strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foundation-user p { padding-block: .4rem; }
 .foundation-user[open] p { animation: foundation-enter var(--foundation-transition); }
+.foundation-user-panel { padding: .5rem; }
 .foundation-dialog { width: min(42rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); margin: auto; border-radius: var(--foundation-radius); padding: 1rem; overflow: auto; color: #173f66; }
 .foundation-dialog[open] { animation: foundation-enter var(--foundation-transition); }
 .foundation-dialog::backdrop { background: #102d4da8; }
@@ -43,9 +47,20 @@
 .login-password-control { color: var(--foundation-primary); text-decoration: underline; justify-self: start; min-height: 2.75rem; margin-block: -.7rem; }
 .login-stage, .menu-open nav { animation: foundation-enter var(--foundation-transition); }
 .login-submit.foundation-loading .spinner { display: inline-block; }
+.sidebar .foundation-sidebar-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.sidebar .foundation-sidebar-header .brand-link {
+  display: flex !important;
+  align-items: center;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: .5rem !important;
+}
+.sidebar .foundation-sidebar-header .brand-logo { flex: none; width: 2rem; height: 2rem; }
+.sidebar .foundation-sidebar-header .menu-button { position: static !important; flex: none; width: 2.25rem !important; height: 2.25rem !important; }
 .sidebar .brand-title {
   display: block !important;
-  font-size: clamp(.625rem, 2.55vw, .78rem) !important;
+  font-size: .6875rem !important;
   white-space: nowrap !important;
 }
 .login-brand-lockup > div { width: 100%; container-type: inline-size; }
@@ -56,16 +71,31 @@
 }
 @media (min-width: 1024px) {
   .app-shell:has(.sidebar.menu-open) {
-    grid-template-columns: 16rem minmax(0, 1fr) !important;
+    grid-template-columns: 18rem minmax(0, 1fr) !important;
   }
   .sidebar.menu-open { padding-inline: .875rem !important; }
-  .sidebar.menu-open .brand-link {
-    display: grid !important;
-    justify-items: start;
-    gap: .65rem !important;
-    padding-right: 0 !important;
+  .sidebar .sidebar-bottom.foundation-sidebar-account {
+    display: block !important;
+    margin-top: auto;
+    padding-top: .75rem;
   }
-  .sidebar.menu-open .brand-logo { width: 2.75rem; height: 2.75rem; }
+  .sidebar:not(.menu-open) .foundation-user summary strong { display: none; }
+  .sidebar:not(.menu-open):has(.foundation-user[open]) {
+    overflow: visible !important;
+    z-index: 20;
+  }
+  .sidebar:not(.menu-open) .foundation-user-panel {
+    position: absolute;
+    z-index: 1;
+    bottom: 0;
+    left: calc(100% + .5rem);
+    width: 11rem;
+    border: 1px solid #dce8f2;
+    border-radius: .65rem;
+    background: #fff;
+    color: #173f66;
+    box-shadow: 0 8px 24px #173f6626;
+  }
 }
 @keyframes foundation-enter { from { opacity: .6; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes skeleton-pulse { from { opacity: .5; } to { opacity: 1; } }
