@@ -48,7 +48,6 @@
   font-size: clamp(.625rem, 2.55vw, .78rem) !important;
   white-space: nowrap !important;
 }
-.sidebar .brand-title span { display: inline; }
 .login-brand-lockup > div { width: 100%; container-type: inline-size; }
 .login-brand-lockup h1 {
   font-size: clamp(.875rem, 3.8vw, 1.45rem);

@@ -1,5 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
+from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
@@ -51,6 +52,9 @@ def create_app(settings=None, repository=None):
     templates = app.state.templates = Jinja2Templates(directory=ROOT / "templates")
     templates.env.filters["local_time"] = local_time
     templates.env.globals.update(events=EVENTS, modules=MODULES, results=RESULTS, severities=SEVERITIES)
+    templates.env.globals["foundation_css_version"] = sha256(
+        (ROOT / "static" / "foundation.css").read_bytes()
+    ).hexdigest()[:16]
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
     app.include_router(router)
 
