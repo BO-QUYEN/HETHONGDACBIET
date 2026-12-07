@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.application.audit import FILTER_CHOICES, audit_filters
-from app.application.permissions import ACCOUNT, AUDIT, DASHBOARD, MENU, allowed
+from app.application.permissions import ACCOUNT, AUDIT, DASHBOARD, EOFFICE, MENU, allowed
+from app.application.remote_browser import RemoteBrowserUnavailable, open_eoffice
 from app.core.security import csrf_valid
 
 router = APIRouter()
@@ -190,6 +191,28 @@ def change_password(request: Request, current: str = Form(...), new: str = Form(
     set_cookie(request, response, "session", "", 0)
     set_cookie(request, response, "csrf", "", 0)
     return response
+
+
+@router.get(EOFFICE.path)
+def eoffice_page(request: Request, account=Depends(require(EOFFICE.permission))):
+    return render(request, "eoffice.html", section=EOFFICE, account=account,
+                  configured=bool(request.app.state.settings.browserless_token))
+
+
+@router.post(EOFFICE.path, dependencies=[Depends(check_csrf)])
+def eoffice_session(request: Request, account=Depends(require(EOFFICE.permission))):
+    token = request.app.state.settings.browserless_token
+    try:
+        if not token:
+            raise RemoteBrowserUnavailable
+        viewer = open_eoffice(token)
+    except RemoteBrowserUnavailable:
+        request.app.state.audit.record(request.state.request_id, "browser", "access", account,
+                                       result="failure", severity="warning")
+        return render(request, "eoffice.html", status=503, section=EOFFICE, account=account,
+                      configured=bool(token), error="Không thể mở phiên trình duyệt từ xa. Vui lòng thử lại.")
+    request.app.state.audit.record(request.state.request_id, "browser", "access", account)
+    return render(request, "eoffice.html", section=EOFFICE, account=account, viewer=viewer)
 
 
 @router.get("/health")

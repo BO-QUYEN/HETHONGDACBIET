@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC
 
 import psycopg
@@ -19,6 +20,30 @@ def sign_in(client, password="admin"):
 def events(database):
     with psycopg.connect(database[0]) as db:
         return db.execute("select action, result from admin_core.audit_logs order by id").fetchall()
+
+
+def test_eoffice_browser_is_permission_gated_and_embeds_viewer(client, database, monkeypatch):
+    path = "/browser/eoffice"
+    assert client.get(path, follow_redirects=False).status_code == 303
+    assert sign_in(client).status_code == 303
+    assert "Trình duyệt từ xa chưa được cấu hình." in client.get(path).text
+
+    monkeypatch.setattr(client.app.state, "settings", replace(
+        client.app.state.settings, browserless_token="test-token",
+    ))
+    viewer = "https://production-sfo.browserless.io/example/live/index.html"
+    monkeypatch.setattr("app.presentation.controllers.open_eoffice", lambda token: viewer)
+    assert client.post(path, data={"csrf": "invalid"}).status_code == 403
+    response = client.post(path, data={"csrf": client.cookies["csrf"]})
+    assert response.status_code == 200
+    assert viewer in response.text
+    assert "test-token" not in response.text
+    assert "frame-src https://production-sfo.browserless.io" in response.headers["content-security-policy"]
+    assert response.headers["cache-control"] == "no-store"
+
+    with psycopg.connect(database[0]) as db:
+        db.execute("delete from admin_core.user_roles")
+    assert client.get(path).status_code == 403
 
 
 def test_session_login_errors_logout_and_audit(client, database):

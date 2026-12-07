@@ -13,7 +13,8 @@ class Section:
 DASHBOARD = Section("/", "Tổng quan", "dashboard", "dashboard.read")
 AUDIT = Section("/audit", "Nhật ký sử dụng", "audit", "audit.read")
 ACCOUNT = Section("/account", "Cấu hình tài khoản", "users", "account.manage", "Quản trị hệ thống")
-MENU = (DASHBOARD, AUDIT, ACCOUNT)
+EOFFICE = Section("/browser/eoffice", "Quản lý văn bản", "audit", "browser.eoffice", "Trình duyệt")
+MENU = (DASHBOARD, AUDIT, ACCOUNT, EOFFICE)
 
 
 def allowed(account, permission):

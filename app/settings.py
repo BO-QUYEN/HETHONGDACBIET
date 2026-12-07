@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlsplit
 
 from dotenv import load_dotenv
@@ -16,6 +16,7 @@ class Settings:
     database_url: str
     base_url: str
     environment: str
+    browserless_token: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls):
@@ -34,7 +35,7 @@ class Settings:
             raise RuntimeError("Production yêu cầu HTTPS và sslmode=verify-full")
         if url.scheme not in {"https", "http"}:
             raise RuntimeError("BASE_URL phải sử dụng HTTP hoặc HTTPS")
-        return cls(database_url, base_url, environment)
+        return cls(database_url, base_url, environment, os.getenv("BROWSERLESS_TOKEN", "").strip())
 
     @property
     def secure(self):
