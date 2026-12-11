@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.application.audit import audit_filters, safe_cell
+from app.application.maxtool import published
 from app.application.remote_browser import RemoteBrowserUnavailable
 from app.core.security import hasher
 from app.main import create_app
@@ -21,6 +22,13 @@ def sign_in(client, password="admin"):
 def events(database):
     with psycopg.connect(database[0]) as db:
         return db.execute("select action, result from admin_core.audit_logs order by id").fetchall()
+
+
+def test_maxtool_accepts_published_releases_with_manual_tags():
+    release = {"tag_name": "Foxit_PDF_Editor_Pro_2024.1.0.23997", "draft": False, "prerelease": False}
+    assert published(release)
+    assert not published({**release, "draft": True})
+    assert not published({**release, "prerelease": True})
 
 
 def test_maxtool_upload_is_admin_only(client, database, monkeypatch):

@@ -44,7 +44,7 @@ def repository(token):
 
 
 def published(release):
-    return release["tag_name"].startswith(TAG_PREFIX) and not release["draft"] and not release["prerelease"]
+    return not release["draft"] and not release["prerelease"]
 
 
 def tool_details(release):
