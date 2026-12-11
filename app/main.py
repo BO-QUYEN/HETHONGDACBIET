@@ -18,7 +18,7 @@ from app.application.account import AccountService
 from app.application.audit import EVENTS, MODULES, RESULTS, SEVERITIES, AuditLogService, local_time
 from app.application.auth import AuthService
 from app.application.dashboard import DashboardService
-from app.application.maxtool import GITHUB_ASSET_LIMIT, UPLOAD_PATH
+from app.application.maxtool import GITHUB_ASSET_LIMIT, MULTIPART_PATHS
 from app.application.permissions import EOFFICE, MAXTOOL_UPLOAD
 from app.application.remote_browser import VIEWER_ORIGIN
 from app.data_access.repository import Repository
@@ -67,7 +67,7 @@ def create_app(settings=None, repository=None):
     async def protection(request: Request, call_next):
         request.state.request_id = uuid4()
         try:
-            upload = request.url.path == UPLOAD_PATH
+            upload = request.url.path in MULTIPART_PATHS
             expected_type = "multipart/form-data" if upload else "application/x-www-form-urlencoded"
             body_limit = GITHUB_ASSET_LIMIT + 8192 if upload else 8192
             if request.method == "POST" and request.headers.get("content-type", "").split(";")[0] != expected_type:

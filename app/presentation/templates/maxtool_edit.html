@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block actions %}<a class="btn-secondary" href="/maxtool">Về danh sách</a>{% endblock %}
+{% block content %}
+{% if tool %}
+<section class="data-card foundation-card">
+  <h2>Cập nhật tool</h2>
+  <form class="foundation-form" method="post" action="/maxtool/update" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="release_id" value="{{ tool.id }}">
+    <label>Tên tool <input class="form-control" name="title" value="{{ tool.name }}" maxlength="120" required></label>
+    <label>Mô tả <textarea class="form-control" name="description" maxlength="500" rows="3">{{ tool.description }}</textarea></label>
+    <label>Phiên bản <input class="form-control" name="version" value="{{ tool.version }}" maxlength="40" placeholder="1.2.0"></label>
+    <label>Tệp phiên bản mới <input class="form-control" type="file" name="file"></label>
+    <p>Để trống tệp nếu chỉ sửa thông tin. Khi đăng tệp mới, nhập số phiên bản mới. Các tệp cũ vẫn có thể tải xuống.</p>
+    <button class="btn-primary" type="submit">Lưu cập nhật</button>
+  </form>
+</section>
+<section class="data-card foundation-card" id="delete-tool">
+  <h2>Xóa tool</h2>
+  <p>Thao tác này sẽ gỡ tool và toàn bộ tệp đính kèm khỏi Max tool.</p>
+  <form class="foundation-form" method="post" action="/maxtool/{{ tool.id }}/delete">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div><label><input type="checkbox" name="confirm" value="yes" required> Tôi xác nhận xóa {{ tool.name }}</label></div>
+    <button class="btn-secondary" type="submit">Xóa tool</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
