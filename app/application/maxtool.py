@@ -1,6 +1,6 @@
 import re
 from contextlib import contextmanager
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
 import httpx
@@ -14,7 +14,6 @@ WEB_UPLOAD_LIMIT = WEB_UPLOAD_LIMIT_MB * 1_000_000
 UPLOAD_PATH = "/maxtool/upload"
 UPDATE_PATH = "/maxtool/update"
 MULTIPART_PATHS = {UPLOAD_PATH, UPDATE_PATH}
-TAG_PREFIX = "maxtool-"
 VERSION_PREFIX = "Phiên bản: "
 
 
@@ -111,11 +110,28 @@ def upload_asset(client, release_id, file, filename, label=None):
     return response.json()
 
 
+def tag_from_title(title):
+    tag = re.sub(r"[^\w.-]+", "_", title)
+    tag = re.sub(r"\.{2,}", ".", tag)
+    tag = tag.encode("utf-8")[:200].decode("utf-8", errors="ignore").strip("._-")
+    if tag.endswith(".lock"):
+        tag = f"{tag[:-5]}_lock"
+    if not tag:
+        raise ValueError("Tên tool phải có chữ hoặc số để tạo tag.")
+    return tag
+
+
 def publish_tool(token, title, description, file):
     filename = asset_filename(file)
+    tag = tag_from_title(title)
     with repository(token) as client:
+        existing = client.get(f"{REPO}/git/ref/tags/{quote(tag, safe='')}")
+        if existing.is_success:
+            raise MaxToolUnavailable("Tag đã tồn tại. Hãy cập nhật tool hiện có hoặc chọn tên khác.")
+        if existing.status_code != 404:
+            existing.raise_for_status()
         created = client.post(f"{REPO}/releases", json={
-            "tag_name": f"{TAG_PREFIX}{uuid4().hex}", "name": title, "body": description,
+            "tag_name": tag, "name": title, "body": description,
             "draft": True, "make_latest": "false",
         })
         created.raise_for_status()
