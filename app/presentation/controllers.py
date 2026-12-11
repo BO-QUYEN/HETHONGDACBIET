@@ -65,7 +65,8 @@ def current_account(request):
 
 def require(permission=None):
     def guard(request: Request):
-        account = current_account(request)
+        account = (getattr(request.state, "maxtool_uploader", None)
+                   if permission == MAXTOOL_UPLOAD else None) or current_account(request)
         if account is None or (permission and not allowed(account, permission)):
             request.app.state.audit.record(request.state.request_id, "system", "denied", account,
                                            result="failure", severity="warning")
