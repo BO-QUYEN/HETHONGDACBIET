@@ -43,8 +43,14 @@ def test_maxtool_upload_is_admin_only(client, database, monkeypatch):
     assert client.get("/maxtool", follow_redirects=False).status_code == 303
     assert client.get("/maxtool/1/download/2", follow_redirects=False).status_code == 303
     assert sign_in(client).status_code == 303
-    monkeypatch.setattr("app.presentation.controllers.list_tools", lambda token, page: ([], False))
-    assert "Đăng tool" in client.get("/maxtool").text
+    tool = {"id": 42, "name": "Tool mẫu", "description": "Mô tả",
+            "assets": [{"id": 2, "download_name": "sample.zip", "label": ""}]}
+    monkeypatch.setattr("app.presentation.controllers.list_tools", lambda token, page: ([tool], False))
+    catalog = client.get("/maxtool").text
+    assert "Đăng tool" in catalog
+    assert '<th scope="col">Tool</th><th scope="col">Mô tả</th><th scope="col">Quản lý</th>' in catalog
+    assert 'class="btn-primary" href="/maxtool/42/download/2"' in catalog
+    assert 'href="/maxtool/42/edit"' in catalog
     received = []
 
     def publish(token, title, description, file):
@@ -58,7 +64,10 @@ def test_maxtool_upload_is_admin_only(client, database, monkeypatch):
     assert received == [("Tool mẫu", b"test")]
     with psycopg.connect(database[0]) as db:
         db.execute("delete from admin_core.user_roles")
-    assert "Đăng tool" not in client.get("/maxtool").text
+    reader_catalog = client.get("/maxtool").text
+    assert "Đăng tool" not in reader_catalog
+    assert 'href="/maxtool/42/edit"' not in reader_catalog
+    assert 'class="btn-primary" href="/maxtool/42/download/2"' in reader_catalog
     assert client.post("/maxtool/upload", data=fields, files={"file": ("sample.zip", b"test")}).status_code == 403
     assert len(received) == 1
 

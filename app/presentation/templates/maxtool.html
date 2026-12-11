@@ -17,19 +17,29 @@
 <section class="data-card foundation-card">
   <h2>Danh sách tool</h2>
   {% if tools %}
-  <div class="foundation-table"><table>
-    <thead><tr><th>Tool</th><th>Phiên bản</th><th>Mô tả</th><th>Tải xuống</th>{% if can_upload %}<th>Quản lý</th>{% endif %}</tr></thead>
+  <div class="foundation-table maxtool-table" tabindex="0" role="region" aria-label="Danh sách tool"><table>
+    <colgroup><col class="maxtool-name-col"><col><col class="maxtool-actions-col{% if can_upload %} maxtool-admin-col{% endif %}"></colgroup>
+    <thead><tr><th scope="col">Tool</th><th scope="col">Mô tả</th><th scope="col">Quản lý</th></tr></thead>
     <tbody>
       {% for tool in tools %}
-      <tr><td>{{ tool.name }}</td><td>{{ tool.version or "—" }}</td><td>{{ tool.description or "—" }}</td><td>
-        {% for asset in tool.assets %}
-        <div><a href="/maxtool/{{ tool.id }}/download/{{ asset.id }}">{{ asset.download_name }}</a>
-        {% if asset.label %}<small> · {{ asset.label }}</small>{% endif %}</div>
-        {% endfor %}
-      </td>{% if can_upload %}<td><div class="foundation-actions">
-        <a href="/maxtool/{{ tool.id }}/edit">Cập nhật</a>
-        <a href="/maxtool/{{ tool.id }}/edit#delete-tool">Xóa</a>
-      </div></td>{% endif %}</tr>
+      <tr>
+        <th scope="row">{{ tool.name }}</th>
+        <td class="maxtool-description">{{ tool.description or "—" }}</td>
+        <td>
+          <div class="foundation-actions maxtool-actions">
+            {% for asset in tool.assets %}
+            <a class="btn-primary" href="/maxtool/{{ tool.id }}/download/{{ asset.id }}"
+               title="{{ asset.download_name }}" aria-label="Tải {{ asset.download_name }}{% if asset.label %} · {{ asset.label }}{% endif %}">
+              {% if tool.assets | length == 1 %}Tải xuống{% elif asset.label %}Tải {{ asset.label | replace("Phiên bản: ", "", 1) }}{% else %}Tải tệp {{ loop.index }}{% endif %}
+            </a>
+            {% endfor %}
+            {% if can_upload %}
+            <a class="btn-secondary" href="/maxtool/{{ tool.id }}/edit">Cập nhật</a>
+            <a class="btn-secondary" href="/maxtool/{{ tool.id }}/edit#delete-tool">Xóa</a>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
       {% endfor %}
     </tbody>
   </table></div>

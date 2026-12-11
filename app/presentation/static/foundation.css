@@ -30,6 +30,18 @@
 .foundation-table :is(th, td) { padding: .75rem; border-bottom: 1px solid #dce8f2; white-space: nowrap; }
 .foundation-table thead { background: #eaf4fc; color: #173f66; }
 .foundation-table a { color: var(--foundation-primary); text-decoration: underline; }
+.maxtool-table { margin-top: .8rem; }
+.maxtool-table table { min-width: 32rem; table-layout: fixed; }
+.maxtool-table .maxtool-name-col { width: 25%; }
+.maxtool-table .maxtool-actions-col { width: 10rem; }
+.maxtool-table .maxtool-admin-col { width: 18rem; }
+.maxtool-table :is(th, td) { padding: .85rem .9rem; vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+.maxtool-table .maxtool-description { white-space: pre-line; }
+.maxtool-table tbody tr:nth-child(even) { background: #f8fbff; }
+.maxtool-actions a { min-height: 2.5rem; padding: .35rem .65rem; text-decoration: none; }
+@media (max-width: 700px) {
+  .maxtool-table .maxtool-admin-col { width: 13rem; }
+}
 .foundation-badge { display: inline-block; font-size: .8rem; font-weight: 700; padding: .22rem .55rem; border-radius: 1rem; background: #e0effe; color: #174478; }
 .foundation-badge.success { background: #dcfce7; color: var(--foundation-success); }
 .foundation-badge.warning { background: #fef3c7; color: var(--foundation-warning); }
