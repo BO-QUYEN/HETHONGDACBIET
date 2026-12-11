@@ -7,11 +7,10 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Tên tool <input class="form-control" name="title" maxlength="120" required></label>
     <label>Mô tả <textarea class="form-control" name="description" maxlength="500" rows="2"></textarea></label>
-    <label>Tệp <input class="form-control" type="file" name="file" required></label>
+    {% set editing = false %}
+    {% include "maxtool_upload_field.html" %}
     <button class="btn-primary" type="submit">Đăng tool</button>
   </form>
-  <p>Nếu tệp quá lớn để tải qua web, tạo release trong kho MAXTOOL với tag bắt đầu bằng <code>maxtool-</code>,
-    đính kèm tệp rồi xuất bản. GitHub nhận mỗi tệp nhỏ hơn 2 GiB.</p>
 </section>
 {% endif %}
 {% if page %}

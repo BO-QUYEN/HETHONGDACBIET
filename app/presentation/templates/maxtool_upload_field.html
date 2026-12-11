@@ -1,0 +1,26 @@
+<div data-maxtool-upload data-limit="{{ maxtool_upload_limit }}">
+  <label>{{ "Tệp phiên bản mới" if editing else "Tệp" }}
+    <input class="form-control" type="file" name="file" aria-describedby="maxtool-file-limit maxtool-file-error"
+           {% if not editing %}required{% endif %}>
+  </label>
+  <p id="maxtool-file-limit">Tải trực tiếp qua web tối đa <strong>{{ maxtool_upload_limit_mb }} MB mỗi tệp</strong>.</p>
+  <p id="maxtool-file-error" class="notice warning" role="status" hidden></p>
+  <details data-upload-guide{% if error %} open{% endif %}>
+    <summary>Cách đăng tệp lớn hơn {{ maxtool_upload_limit_mb }} MB</summary>
+    {% if editing %}
+    <ol>
+      <li>Mở <a href="https://github.com/BO-QUYEN/MAXTOOL/releases{% if tool.tag_name %}/tag/{{ tool.tag_name | urlencode }}{% endif %}" target="_blank" rel="noopener noreferrer">release của tool trên GitHub</a>.</li>
+      <li>Chọn sửa release, đính kèm tệp mới và lưu. Giữ nguyên tag hiện tại.</li>
+      <li>Quay lại Max tool, tải lại danh sách và cập nhật số phiên bản khi cần.</li>
+    </ol>
+    {% else %}
+    <ol>
+      <li>Mở <a href="https://github.com/BO-QUYEN/MAXTOOL/releases/new" target="_blank" rel="noopener noreferrer">tạo release trong kho MAXTOOL</a>.</li>
+      <li>Tạo tag bắt đầu bằng <code>maxtool-</code>, nhập tên tool, đính kèm tệp rồi chọn <strong>Publish release</strong>. Để ô <strong>Pre-release</strong> bỏ chọn.</li>
+      <li>Tải lại Max tool để thấy tệp trong danh sách.</li>
+    </ol>
+    {% endif %}
+    <p>GitHub Releases nhận mỗi tệp nhỏ hơn 2 GiB.</p>
+  </details>
+</div>
+<script defer src="/static/maxtool-upload.js"></script>
