@@ -10,7 +10,8 @@
     <label>Tên tool <input class="form-control" name="title" value="{{ tool.name }}" maxlength="120" required></label>
     <label>Mô tả <textarea class="form-control" name="description" maxlength="500" rows="3">{{ tool.description }}</textarea></label>
     <label>Phiên bản <input class="form-control" name="version" value="{{ tool.version }}" maxlength="40" placeholder="1.2.0"></label>
-    <label>Tệp phiên bản mới <input class="form-control" type="file" name="file"></label>
+    {% set editing = true %}
+    {% include "maxtool_upload_field.html" %}
     <p>Để trống tệp nếu chỉ sửa thông tin. Khi đăng tệp mới, nhập số phiên bản mới. Các tệp cũ vẫn có thể tải xuống.</p>
     <button class="btn-primary" type="submit">Lưu cập nhật</button>
   </form>

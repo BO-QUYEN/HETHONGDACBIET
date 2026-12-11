@@ -18,7 +18,7 @@ from app.application.account import AccountService
 from app.application.audit import EVENTS, MODULES, RESULTS, SEVERITIES, AuditLogService, local_time
 from app.application.auth import AuthService
 from app.application.dashboard import DashboardService
-from app.application.maxtool import GITHUB_ASSET_LIMIT, MULTIPART_PATHS
+from app.application.maxtool import MULTIPART_PATHS, WEB_UPLOAD_LIMIT, WEB_UPLOAD_LIMIT_MB
 from app.application.permissions import EOFFICE, MAXTOOL_UPLOAD
 from app.application.remote_browser import VIEWER_ORIGIN
 from app.data_access.repository import Repository
@@ -59,6 +59,7 @@ def create_app(settings=None, repository=None):
         (ROOT / "static" / "foundation.css").read_bytes()
     ).hexdigest()[:16]
     templates.env.globals["app_version"] = "1.0.0"
+    templates.env.globals.update(maxtool_upload_limit=WEB_UPLOAD_LIMIT, maxtool_upload_limit_mb=WEB_UPLOAD_LIMIT_MB)
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
     app.include_router(router)
     require_tool_upload = require(MAXTOOL_UPLOAD)
@@ -69,14 +70,16 @@ def create_app(settings=None, repository=None):
         try:
             upload = request.url.path in MULTIPART_PATHS
             expected_type = "multipart/form-data" if upload else "application/x-www-form-urlencoded"
-            body_limit = GITHUB_ASSET_LIMIT + 8192 if upload else 8192
+            body_limit = WEB_UPLOAD_LIMIT + 8192 if upload else 8192
             if request.method == "POST" and request.headers.get("content-type", "").split(";")[0] != expected_type:
                 response = render(request, "error.html", 415, message="Định dạng biểu mẫu không hợp lệ.")
             elif request.method == "POST" and (
                 not request.headers.get("content-length", "").isdigit()
                 or int(request.headers["content-length"]) > body_limit
             ):
-                response = render(request, "error.html", 413, message="Dữ liệu biểu mẫu vượt giới hạn.")
+                message = (f"Tải qua Max tool tối đa {WEB_UPLOAD_LIMIT_MB} MB mỗi tệp."
+                           if upload else "Dữ liệu biểu mẫu vượt giới hạn.")
+                response = render(request, "error.html", 413, message=message, maxtool_upload_guide=upload)
             else:
                 if upload and request.method == "POST":
                     try:

@@ -5,6 +5,10 @@
 <body class="bg-sky-50">
 <main class="foundation-error data-card">
   <h1>{{ message }}</h1>
+  {% if maxtool_upload_guide %}
+  <p>Tệp lớn hơn có thể đăng trong GitHub Releases của MAXTOOL. Mở lại Max tool để xem hướng dẫn cho tệp mới hoặc phiên bản cập nhật.</p>
+  <a class="btn-secondary" href="/maxtool">Về Max tool</a>
+  {% endif %}
   <p>Mã yêu cầu {{ request.state.request_id }}</p>
   <a class="btn-secondary" href="/">Về trang chủ</a>
 </main>

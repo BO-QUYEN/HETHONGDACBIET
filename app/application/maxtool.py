@@ -9,7 +9,8 @@ REPO = "https://api.github.com/repos/BO-QUYEN/MAXTOOL"
 UPLOAD = "https://uploads.github.com/repos/BO-QUYEN/MAXTOOL/releases"
 ASSET_HOSTS = {"release-assets.githubusercontent.com", "objects.githubusercontent.com",
                "github-releases.githubusercontent.com"}
-GITHUB_ASSET_LIMIT = 2 * 1024 ** 3
+WEB_UPLOAD_LIMIT_MB = 99
+WEB_UPLOAD_LIMIT = WEB_UPLOAD_LIMIT_MB * 1_000_000
 UPLOAD_PATH = "/maxtool/upload"
 UPDATE_PATH = "/maxtool/update"
 MULTIPART_PATHS = {UPLOAD_PATH, UPDATE_PATH}
@@ -93,8 +94,8 @@ def asset_filename(file):
     filename = re.sub(r"[^a-zA-Z0-9._-]+", "-", file.filename or "").strip(".-")[:120]
     if not filename or not file.size:
         raise ValueError("Chọn một tệp có nội dung.")
-    if file.size >= GITHUB_ASSET_LIMIT:
-        raise ValueError("GitHub Releases yêu cầu mỗi tệp nhỏ hơn 2 GiB.")
+    if file.size > WEB_UPLOAD_LIMIT:
+        raise ValueError(f"Tệp vượt {WEB_UPLOAD_LIMIT_MB} MB. Hãy đăng tệp qua GitHub Releases.")
     return filename
 
 
