@@ -9,7 +9,10 @@ from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
 from app.application.audit import FILTER_CHOICES, audit_filters
-from app.application.maxtool import MaxToolUnavailable, UPLOAD_PATH, list_tools, open_download, publish_tool
+from app.application.maxtool import (
+    UPDATE_PATH, UPLOAD_PATH, MaxToolNotFound, MaxToolUnavailable, delete_tool, get_tool,
+    list_tools, open_download, publish_tool, update_tool,
+)
 from app.application.permissions import ACCOUNT, AUDIT, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, MENU, allowed
 from app.application.remote_browser import RemoteBrowserUnavailable, open_eoffice
 from app.core.security import csrf_valid
@@ -231,9 +234,11 @@ def maxtool_page(request: Request, page: int = Query(1, ge=1), account=Depends(r
         tools, has_more = list_tools(token, page)
     except MaxToolUnavailable as exc:
         return render(request, "maxtool.html", 503, section=MAXTOOL, account=account, error=str(exc))
+    notices = {"updated": "Đã cập nhật tool.", "deleted": "Đã xóa tool."}
+    notice = ("Đã thêm tool." if request.query_params.get("added") == "1"
+              else notices.get(request.query_params.get("status")))
     return render(request, "maxtool.html", section=MAXTOOL, account=account, tools=tools, page=page,
-                  has_more=has_more, can_upload=allowed(account, MAXTOOL_UPLOAD),
-                  notice="Đã thêm tool." if request.query_params.get("added") == "1" else None)
+                  has_more=has_more, can_upload=allowed(account, MAXTOOL_UPLOAD), notice=notice)
 
 
 @router.post(UPLOAD_PATH, dependencies=[Depends(check_csrf)])
@@ -249,6 +254,53 @@ def maxtool_upload(request: Request, title: str = Form(..., max_length=120),
                       section=MAXTOOL, account=account, can_upload=True, error=str(exc))
     request.app.state.audit.record(request.state.request_id, "maxtool", "create", account)
     return redirect("/maxtool?added=1")
+
+
+@router.get("/maxtool/{release_id}/edit")
+def maxtool_edit(request: Request, release_id: int, account=Depends(require(MAXTOOL_UPLOAD))):
+    try:
+        tool = get_tool(request.app.state.settings.maxtool_token, release_id)
+    except MaxToolNotFound:
+        raise HTTPException(404, "Không tìm thấy tool.") from None
+    except MaxToolUnavailable as exc:
+        return render(request, "maxtool_edit.html", 503, section=MAXTOOL, account=account, error=str(exc))
+    return render(request, "maxtool_edit.html", section=MAXTOOL, account=account, tool=tool)
+
+
+@router.post(UPDATE_PATH, dependencies=[Depends(check_csrf)])
+def maxtool_update(request: Request, release_id: int = Form(..., gt=0),
+                   title: str = Form(..., max_length=120), description: str = Form("", max_length=500),
+                   version: str = Form("", max_length=40), file: UploadFile | None = File(None),
+                   account=Depends(require(MAXTOOL_UPLOAD))):
+    title, description, version = title.strip(), description.strip(), version.strip()
+    try:
+        if not title:
+            raise ValueError("Nhập tên tool.")
+        update_tool(request.app.state.settings.maxtool_token, release_id, title, description, version,
+                    file if file and file.filename else None)
+    except MaxToolNotFound:
+        raise HTTPException(404, "Không tìm thấy tool.") from None
+    except (MaxToolUnavailable, ValueError) as exc:
+        tool = {"id": release_id, "name": title, "description": description, "version": version}
+        return render(request, "maxtool_edit.html", 503 if isinstance(exc, MaxToolUnavailable) else 400,
+                      section=MAXTOOL, account=account, tool=tool, error=str(exc))
+    request.app.state.audit.record(request.state.request_id, "maxtool", "update", account)
+    return redirect("/maxtool?status=updated")
+
+
+@router.post("/maxtool/{release_id}/delete", dependencies=[Depends(check_csrf)])
+def maxtool_delete(request: Request, release_id: int, confirm: str = Form(...),
+                   account=Depends(require(MAXTOOL_UPLOAD))):
+    if confirm != "yes":
+        raise HTTPException(400, "Cần xác nhận xóa tool.")
+    try:
+        delete_tool(request.app.state.settings.maxtool_token, release_id)
+    except MaxToolNotFound:
+        raise HTTPException(404, "Không tìm thấy tool.") from None
+    except MaxToolUnavailable as exc:
+        return render(request, "maxtool_edit.html", 503, section=MAXTOOL, account=account, error=str(exc))
+    request.app.state.audit.record(request.state.request_id, "maxtool", "delete", account)
+    return redirect("/maxtool?status=deleted")
 
 
 @router.get("/maxtool/{release_id}/download/{asset_id}")

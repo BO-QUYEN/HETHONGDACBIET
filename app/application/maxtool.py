@@ -11,10 +11,17 @@ ASSET_HOSTS = {"release-assets.githubusercontent.com", "objects.githubuserconten
                "github-releases.githubusercontent.com"}
 GITHUB_ASSET_LIMIT = 2 * 1024 ** 3
 UPLOAD_PATH = "/maxtool/upload"
+UPDATE_PATH = "/maxtool/update"
+MULTIPART_PATHS = {UPLOAD_PATH, UPDATE_PATH}
 TAG_PREFIX = "maxtool-"
+VERSION_PREFIX = "Phiên bản: "
 
 
 class MaxToolUnavailable(Exception):
+    pass
+
+
+class MaxToolNotFound(Exception):
     pass
 
 
@@ -39,20 +46,72 @@ def published(release):
     return release["tag_name"].startswith(TAG_PREFIX) and not release["draft"] and not release["prerelease"]
 
 
+def tool_details(release):
+    body = release["body"] or ""
+    first, separator, rest = body.partition("\n\n")
+    version = first.removeprefix(VERSION_PREFIX) if separator and first.startswith(VERSION_PREFIX) else ""
+    assets = [{**asset, "download_name": download_name(asset)} for asset in release["assets"]]
+    return {**release, "version": version, "description": rest if version else body, "assets": assets}
+
+
+def download_name(asset):
+    name = asset["name"]
+    if (asset.get("label") or "").startswith(VERSION_PREFIX):
+        return re.sub(r"^[a-f0-9]{10}-", "", name)
+    return name
+
+
+def release_body(description, version):
+    return f"{VERSION_PREFIX}{version}\n\n{description}" if version else description
+
+
+def fetch_tool(client, release_id):
+    response = client.get(f"{REPO}/releases/{release_id}")
+    if response.status_code == 404:
+        raise MaxToolNotFound
+    response.raise_for_status()
+    release = response.json()
+    if not published(release):
+        raise MaxToolNotFound
+    return tool_details(release)
+
+
+def get_tool(token, release_id):
+    with repository(token) as client:
+        return fetch_tool(client, release_id)
+
+
 def list_tools(token, page):
     with repository(token) as client:
         response = client.get(f"{REPO}/releases", params={"per_page": 24, "page": page})
         response.raise_for_status()
         releases = response.json()
-        return [release for release in releases if published(release) and release["assets"]], "next" in response.links
+        return [tool_details(release) for release in releases if published(release) and release["assets"]], "next" in response.links
 
 
-def publish_tool(token, title, description, file):
+def asset_filename(file):
     filename = re.sub(r"[^a-zA-Z0-9._-]+", "-", file.filename or "").strip(".-")[:120]
     if not filename or not file.size:
         raise ValueError("Chọn một tệp có nội dung.")
     if file.size >= GITHUB_ASSET_LIMIT:
         raise ValueError("GitHub Releases yêu cầu mỗi tệp nhỏ hơn 2 GiB.")
+    return filename
+
+
+def upload_asset(client, release_id, file, filename, label=None):
+    params = {"name": filename}
+    if label:
+        params["label"] = label
+    response = client.post(f"{UPLOAD}/{release_id}/assets", params=params,
+                           headers={"Content-Type": "application/octet-stream",
+                                    "Content-Length": str(file.size)},
+                           content=iter(lambda: file.file.read(1024 * 1024), b""))
+    response.raise_for_status()
+    return response.json()
+
+
+def publish_tool(token, title, description, file):
+    filename = asset_filename(file)
     with repository(token) as client:
         created = client.post(f"{REPO}/releases", json={
             "tag_name": f"{TAG_PREFIX}{uuid4().hex}", "name": title, "body": description,
@@ -61,11 +120,7 @@ def publish_tool(token, title, description, file):
         created.raise_for_status()
         release_id = int(created.json()["id"])
         try:
-            response = client.post(f"{UPLOAD}/{release_id}/assets", params={"name": filename},
-                                   headers={"Content-Type": "application/octet-stream",
-                                            "Content-Length": str(file.size)},
-                                   content=iter(lambda: file.file.read(1024 * 1024), b""))
-            response.raise_for_status()
+            upload_asset(client, release_id, file, filename)
             client.patch(f"{REPO}/releases/{release_id}", json={"draft": False}).raise_for_status()
         except httpx.HTTPError:
             try:
@@ -76,6 +131,41 @@ def publish_tool(token, title, description, file):
             except (httpx.HTTPError, ValueError):
                 pass
             raise
+
+
+def update_tool(token, release_id, title, description, version, file=None):
+    if version and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,39}", version):
+        raise ValueError("Phiên bản chỉ dùng chữ, số và các dấu . _ + -.")
+    if file and not version:
+        raise ValueError("Nhập số phiên bản cho tệp mới.")
+    filename = asset_filename(file) if file else None
+    with repository(token) as client:
+        tool = fetch_tool(client, release_id)
+        if file and (version == tool["version"] or any(
+            asset.get("label") == f"{VERSION_PREFIX}{version}" for asset in tool["assets"]
+        )):
+            raise MaxToolUnavailable("Phiên bản này đã có tệp. Chọn số phiên bản mới.")
+        uploaded = None
+        if file:
+            uploaded = upload_asset(client, release_id, file, f"{uuid4().hex[:10]}-{filename}",
+                                    f"{VERSION_PREFIX}{version}")
+        try:
+            client.patch(f"{REPO}/releases/{release_id}", json={
+                "name": title, "body": release_body(description, version),
+            }).raise_for_status()
+        except httpx.HTTPStatusError:
+            if uploaded:
+                try:
+                    client.delete(f"{REPO}/releases/assets/{int(uploaded['id'])}")
+                except httpx.HTTPError:
+                    pass
+            raise
+
+
+def delete_tool(token, release_id):
+    with repository(token) as client:
+        fetch_tool(client, release_id)
+        client.delete(f"{REPO}/releases/{release_id}").raise_for_status()
 
 
 def open_download(token, release_id, asset_id, resources):
@@ -99,4 +189,4 @@ def open_download(token, release_id, asset_id, resources):
         delivery = resources.enter_context(httpx.Client(timeout=30))
         result = resources.enter_context(delivery.stream("GET", location))
     result.raise_for_status()
-    return asset["name"], result
+    return download_name(asset), result

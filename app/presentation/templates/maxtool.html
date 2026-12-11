@@ -19,14 +19,18 @@
   <h2>Danh sách tool</h2>
   {% if tools %}
   <div class="foundation-table"><table>
-    <thead><tr><th>Tool</th><th>Mô tả</th><th>Tải xuống</th></tr></thead>
+    <thead><tr><th>Tool</th><th>Phiên bản</th><th>Mô tả</th><th>Tải xuống</th>{% if can_upload %}<th>Quản lý</th>{% endif %}</tr></thead>
     <tbody>
       {% for tool in tools %}
-      <tr><td>{{ tool.name }}</td><td>{{ tool.body or "—" }}</td><td>
+      <tr><td>{{ tool.name }}</td><td>{{ tool.version or "—" }}</td><td>{{ tool.description or "—" }}</td><td>
         {% for asset in tool.assets %}
-        <a href="/maxtool/{{ tool.id }}/download/{{ asset.id }}" aria-label="Tải {{ asset.name }}">{{ asset.name }}</a>
+        <div><a href="/maxtool/{{ tool.id }}/download/{{ asset.id }}">{{ asset.download_name }}</a>
+        {% if asset.label %}<small> · {{ asset.label }}</small>{% endif %}</div>
         {% endfor %}
-      </td></tr>
+      </td>{% if can_upload %}<td><div class="foundation-actions">
+        <a href="/maxtool/{{ tool.id }}/edit">Cập nhật</a>
+        <a href="/maxtool/{{ tool.id }}/edit#delete-tool">Xóa</a>
+      </div></td>{% endif %}</tr>
       {% endfor %}
     </tbody>
   </table></div>

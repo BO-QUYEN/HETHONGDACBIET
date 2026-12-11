@@ -47,6 +47,40 @@ def test_maxtool_upload_is_admin_only(client, database, monkeypatch):
     assert len(received) == 1
 
 
+def test_maxtool_admin_can_update_and_delete(client, database, monkeypatch):
+    assert sign_in(client).status_code == 303
+    tool = {"id": 42, "name": "Tool mẫu", "description": "Mô tả", "version": "1.0", "assets": []}
+    monkeypatch.setattr("app.presentation.controllers.get_tool", lambda token, release_id: tool)
+    changes, deleted = [], []
+
+    def update(token, release_id, title, description, version, file):
+        changes.append((release_id, title, version, file.file.read() if file else None))
+
+    monkeypatch.setattr("app.presentation.controllers.update_tool", update)
+    monkeypatch.setattr("app.presentation.controllers.delete_tool", lambda token, release_id: deleted.append(release_id))
+    assert "Lưu cập nhật" in client.get("/maxtool/42/edit").text
+    csrf = client.cookies["csrf"]
+    fields = {"csrf": csrf, "release_id": "42", "title": "Đã sửa", "version": "2.0"}
+    response = client.post("/maxtool/update", files={key: (None, val) for key, val in fields.items()},
+                           follow_redirects=False)
+    assert response.headers["location"] == "/maxtool?status=updated"
+    response = client.post("/maxtool/update", data=fields, files={"file": ("new.zip", b"new")},
+                           follow_redirects=False)
+    assert response.headers["location"] == "/maxtool?status=updated"
+    assert changes == [(42, "Đã sửa", "2.0", None), (42, "Đã sửa", "2.0", b"new")]
+    assert client.post("/maxtool/42/delete", data={"csrf": csrf, "confirm": "no"}).status_code == 400
+    assert client.post("/maxtool/42/delete", data={"csrf": "bad", "confirm": "yes"}).status_code == 403
+    assert not deleted
+    response = client.post("/maxtool/42/delete", data={"csrf": csrf, "confirm": "yes"}, follow_redirects=False)
+    assert response.headers["location"] == "/maxtool?status=deleted"
+    assert deleted == [42]
+    with psycopg.connect(database[0]) as db:
+        db.execute("delete from admin_core.user_roles")
+    assert client.get("/maxtool/42/edit").status_code == 403
+    assert client.post("/maxtool/42/delete", data={"csrf": csrf, "confirm": "yes"}).status_code == 403
+    assert client.post("/maxtool/update", data=fields, files={"file": ("new.zip", b"new")}).status_code == 403
+
+
 def test_eoffice_browser_is_permission_gated_and_embeds_viewer(client, database, monkeypatch):
     path = "/browser/eoffice"
     assert client.get(path, follow_redirects=False).status_code == 303
