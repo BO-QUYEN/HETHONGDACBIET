@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+{% if can_upload %}
+<section class="data-card foundation-card">
+  <h2>Thêm tool</h2>
+  <form class="foundation-form" method="post" action="/maxtool/upload" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Tên tool <input class="form-control" name="title" maxlength="120" required></label>
+    <label>Mô tả <textarea class="form-control" name="description" maxlength="500" rows="2"></textarea></label>
+    <label>Tệp (tối đa 50 MB) <input class="form-control" type="file" name="file" required></label>
+    <button class="btn-primary" type="submit">Đăng tool</button>
+  </form>
+</section>
+{% endif %}
+{% if page %}
+<section class="data-card foundation-card">
+  <h2>Danh sách tool</h2>
+  {% if tools %}
+  <div class="foundation-table"><table>
+    <thead><tr><th>Tool</th><th>Mô tả</th><th>Tải xuống</th></tr></thead>
+    <tbody>
+      {% for tool in tools %}
+      <tr><td>{{ tool.name }}</td><td>{{ tool.body or "—" }}</td><td>
+        {% for asset in tool.assets %}
+        <a href="/maxtool/{{ tool.id }}/download/{{ asset.id }}" aria-label="Tải {{ asset.name }}">{{ asset.name }}</a>
+        {% endfor %}
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p>Chưa có tool trên trang này.</p>{% endif %}
+  <div class="foundation-actions foundation-pages">
+    {% if page > 1 %}<a class="btn-secondary" href="/maxtool?page={{ page - 1 }}">Trang trước</a>{% endif %}
+    {% if has_more %}<a class="btn-secondary" href="/maxtool?page={{ page + 1 }}">Trang tiếp</a>{% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
