@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.application.audit import audit_filters, safe_cell
-from app.application.maxtool import published
+from app.application.maxtool import published, tag_from_title
 from app.application.remote_browser import RemoteBrowserUnavailable
 from app.core.security import hasher
 from app.main import create_app
@@ -29,6 +29,14 @@ def test_maxtool_accepts_published_releases_with_manual_tags():
     assert published(release)
     assert not published({**release, "draft": True})
     assert not published({**release, "prerelease": True})
+
+
+def test_maxtool_tag_preserves_name_and_normalizes_spaces():
+    assert tag_from_title("LTE 4G WIFI DONGLE") == "LTE_4G_WIFI_DONGLE"
+    assert tag_from_title("Bộ công cụ 1.2") == "Bộ_công_cụ_1.2"
+    assert tag_from_title("Tool / bản..mới.lock") == "Tool_bản.mới_lock"
+    with pytest.raises(ValueError):
+        tag_from_title("!!!")
 
 
 def test_maxtool_upload_is_admin_only(client, database, monkeypatch):
