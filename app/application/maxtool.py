@@ -9,7 +9,7 @@ REPO = "https://api.github.com/repos/BO-QUYEN/MAXTOOL"
 UPLOAD = "https://uploads.github.com/repos/BO-QUYEN/MAXTOOL/releases"
 ASSET_HOSTS = {"release-assets.githubusercontent.com", "objects.githubusercontent.com",
                "github-releases.githubusercontent.com"}
-MAX_FILE_BYTES = 50 * 1024 * 1024
+GITHUB_ASSET_LIMIT = 2 * 1024 ** 3
 UPLOAD_PATH = "/maxtool/upload"
 TAG_PREFIX = "maxtool-"
 
@@ -49,8 +49,10 @@ def list_tools(token, page):
 
 def publish_tool(token, title, description, file):
     filename = re.sub(r"[^a-zA-Z0-9._-]+", "-", file.filename or "").strip(".-")[:120]
-    if not filename or not file.size or file.size > MAX_FILE_BYTES:
-        raise ValueError("Chọn một tệp có dung lượng từ 1 byte đến 50 MB.")
+    if not filename or not file.size:
+        raise ValueError("Chọn một tệp có nội dung.")
+    if file.size >= GITHUB_ASSET_LIMIT:
+        raise ValueError("GitHub Releases yêu cầu mỗi tệp nhỏ hơn 2 GiB.")
     with repository(token) as client:
         created = client.post(f"{REPO}/releases", json={
             "tag_name": f"{TAG_PREFIX}{uuid4().hex}", "name": title, "body": description,
