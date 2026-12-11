@@ -18,6 +18,7 @@ from app.application.account import AccountService
 from app.application.audit import EVENTS, MODULES, RESULTS, SEVERITIES, AuditLogService, local_time
 from app.application.auth import AuthService
 from app.application.dashboard import DashboardService
+from app.application.maxtool import MAX_FILE_BYTES, UPLOAD_PATH
 from app.application.permissions import EOFFICE
 from app.application.remote_browser import VIEWER_ORIGIN
 from app.data_access.repository import Repository
@@ -65,11 +66,14 @@ def create_app(settings=None, repository=None):
     async def protection(request: Request, call_next):
         request.state.request_id = uuid4()
         try:
-            if request.method == "POST" and request.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
+            upload = request.url.path == UPLOAD_PATH
+            expected_type = "multipart/form-data" if upload else "application/x-www-form-urlencoded"
+            body_limit = MAX_FILE_BYTES + 8192 if upload else 8192
+            if request.method == "POST" and request.headers.get("content-type", "").split(";")[0] != expected_type:
                 response = render(request, "error.html", 415, message="Định dạng biểu mẫu không hợp lệ.")
             elif request.method == "POST" and (
                 not request.headers.get("content-length", "").isdigit()
-                or int(request.headers["content-length"]) > 8192
+                or int(request.headers["content-length"]) > body_limit
             ):
                 response = render(request, "error.html", 413, message="Dữ liệu biểu mẫu vượt giới hạn.")
             else:

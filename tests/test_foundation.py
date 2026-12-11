@@ -23,6 +23,30 @@ def events(database):
         return db.execute("select action, result from admin_core.audit_logs order by id").fetchall()
 
 
+def test_maxtool_upload_is_admin_only(client, database, monkeypatch):
+    assert client.get("/maxtool", follow_redirects=False).status_code == 303
+    assert client.get("/maxtool/1/download/2", follow_redirects=False).status_code == 303
+    assert sign_in(client).status_code == 303
+    monkeypatch.setattr("app.presentation.controllers.list_tools", lambda token, page: ([], False))
+    assert "Đăng tool" in client.get("/maxtool").text
+    received = []
+
+    def publish(token, title, description, file):
+        received.append((title, file.file.read()))
+
+    monkeypatch.setattr("app.presentation.controllers.publish_tool", publish)
+    fields = {"csrf": client.cookies["csrf"], "title": "Tool mẫu"}
+    response = client.post("/maxtool/upload", data=fields, files={"file": ("sample.zip", b"test")},
+                           follow_redirects=False)
+    assert response.headers["location"] == "/maxtool?added=1"
+    assert received == [("Tool mẫu", b"test")]
+    with psycopg.connect(database[0]) as db:
+        db.execute("delete from admin_core.user_roles")
+    assert "Đăng tool" not in client.get("/maxtool").text
+    assert client.post("/maxtool/upload", data=fields, files={"file": ("sample.zip", b"test")}).status_code == 403
+    assert len(received) == 1
+
+
 def test_eoffice_browser_is_permission_gated_and_embeds_viewer(client, database, monkeypatch):
     path = "/browser/eoffice"
     assert client.get(path, follow_redirects=False).status_code == 303

@@ -16,10 +16,11 @@ EVENTS = {
     "settings_update": "Cập nhật cấu hình", "denied": "Truy cập bị từ chối",
     "create": "Thêm dữ liệu", "update": "Cập nhật dữ liệu", "delete": "Xóa dữ liệu",
     "database_error": "Lỗi cơ sở dữ liệu", "system_error": "Lỗi hệ thống",
-    "rate_limit": "Giới hạn đăng nhập", "export": "Xuất nhật ký",
+    "rate_limit": "Giới hạn đăng nhập", "export": "Xuất nhật ký", "download": "Tải tệp",
 }
 MODULES = {"auth": "Đăng nhập", "dashboard": "Tổng quan", "audit": "Nhật ký sử dụng",
-           "account": "Cấu hình tài khoản", "system": "Hệ thống", "browser": "Trình duyệt"}
+           "account": "Cấu hình tài khoản", "system": "Hệ thống", "browser": "Trình duyệt",
+           "maxtool": "Max tool"}
 RESULTS = {"success": "Thành công", "failure": "Thất bại"}
 SEVERITIES = {"info": "Thông tin", "warning": "Cảnh báo", "error": "Lỗi"}
 FILTER_CHOICES = {"module": MODULES, "action": EVENTS, "result": RESULTS, "severity": SEVERITIES}

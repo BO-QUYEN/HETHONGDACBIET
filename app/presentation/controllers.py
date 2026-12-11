@@ -1,12 +1,16 @@
+from contextlib import ExitStack
 from logging import getLogger
 from secrets import token_urlsafe
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+import httpx
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from starlette.background import BackgroundTask
 
 from app.application.audit import FILTER_CHOICES, audit_filters
-from app.application.permissions import ACCOUNT, AUDIT, DASHBOARD, EOFFICE, MENU, allowed
+from app.application.maxtool import MaxToolUnavailable, UPLOAD_PATH, list_tools, open_download, publish_tool
+from app.application.permissions import ACCOUNT, AUDIT, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, MENU, allowed
 from app.application.remote_browser import RemoteBrowserUnavailable, open_eoffice
 from app.core.security import csrf_valid
 
@@ -217,6 +221,54 @@ def eoffice_session(request: Request, account=Depends(require(EOFFICE.permission
                       configured=bool(token), error="Không thể mở phiên trình duyệt từ xa. Vui lòng thử lại.")
     request.app.state.audit.record(request.state.request_id, "browser", "access", account)
     return render(request, "eoffice.html", section=EOFFICE, account=account, viewer=viewer)
+
+
+@router.get(MAXTOOL.path)
+def maxtool_page(request: Request, page: int = Query(1, ge=1), account=Depends(require())):
+    token = request.app.state.settings.maxtool_token
+    try:
+        tools, has_more = list_tools(token, page)
+    except MaxToolUnavailable as exc:
+        return render(request, "maxtool.html", 503, section=MAXTOOL, account=account, error=str(exc))
+    return render(request, "maxtool.html", section=MAXTOOL, account=account, tools=tools, page=page,
+                  has_more=has_more, can_upload=allowed(account, MAXTOOL_UPLOAD),
+                  notice="Đã thêm tool." if request.query_params.get("added") == "1" else None)
+
+
+@router.post(UPLOAD_PATH, dependencies=[Depends(check_csrf)])
+def maxtool_upload(request: Request, title: str = Form(..., max_length=120),
+                   description: str = Form("", max_length=500), file: UploadFile = File(...),
+                   account=Depends(require(MAXTOOL_UPLOAD))):
+    try:
+        if not title.strip():
+            raise ValueError("Nhập tên tool.")
+        publish_tool(request.app.state.settings.maxtool_token, title.strip(), description.strip(), file)
+    except (ValueError, MaxToolUnavailable) as exc:
+        return render(request, "maxtool.html", 503 if isinstance(exc, MaxToolUnavailable) else 400,
+                      section=MAXTOOL, account=account, can_upload=True, error=str(exc))
+    request.app.state.audit.record(request.state.request_id, "maxtool", "create", account)
+    return redirect("/maxtool?added=1")
+
+
+@router.get("/maxtool/{release_id}/download/{asset_id}")
+def maxtool_download(request: Request, release_id: int, asset_id: int, account=Depends(require())):
+    resources = ExitStack()
+    try:
+        download = open_download(request.app.state.settings.maxtool_token, release_id, asset_id, resources)
+        if download is None:
+            raise HTTPException(404, "Không tìm thấy tệp.")
+        name, upstream = download
+        request.app.state.audit.record(request.state.request_id, "maxtool", "download", account)
+        return StreamingResponse(upstream.iter_bytes(), media_type="application/octet-stream",
+                                 headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}"},
+                                 background=BackgroundTask(resources.close))
+    except (httpx.HTTPError, MaxToolUnavailable):
+        resources.close()
+        return render(request, "maxtool.html", 503, section=MAXTOOL, account=account,
+                      error="Không thể tải tệp từ kho Max tool.")
+    except Exception:
+        resources.close()
+        raise
 
 
 @router.get("/health")

@@ -27,3 +27,6 @@ Tham khảo [kết nối Supabase](https://supabase.com/docs/guides/database/con
 ## Trình duyệt từ xa eOffice
 
 Áp dụng migration `20261207030242_remote_browser_permission.sql` ở môi trường cần bật tính năng. Đặt secret `BROWSERLESS_TOKEN` trong Render với tài khoản Browserless được phép xử lý phiên eOffice và hỗ trợ Live URL cùng reconnect. Mỗi lần mở tạo phiên trình duyệt riêng. Người dùng đăng nhập trực tiếp với VNPT trong phiên xem tối đa 90 giây.
+## Max tool
+
+Chuyển kho `BO-QUYEN/MAXTOOL` sang Private. Tạo fine-grained GitHub token chỉ cho kho này với quyền **Contents: Read and write** và đặt vào biến `MAXTOOL_GITHUB_TOKEN` trên Render. Áp dụng migration `20261211013452_maxtool_upload_permission.sql` để cấp quyền đăng tool cho `super_admin`. Mỗi tool được lưu dưới dạng release cùng tệp đính kèm trong MAXTOOL. Tệp tải về đi qua route đã xác thực của ứng dụng.
