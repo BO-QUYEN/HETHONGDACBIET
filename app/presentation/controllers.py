@@ -1,0 +1,330 @@
+from contextlib import ExitStack
+from logging import getLogger
+from secrets import token_urlsafe
+from urllib.parse import quote, urlencode
+
+import httpx
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from starlette.background import BackgroundTask
+
+from app.application.audit import FILTER_CHOICES, audit_filters
+from app.application.maxtool import (
+    UPDATE_PATH, UPLOAD_PATH, MaxToolNotFound, MaxToolUnavailable, delete_tool, get_tool,
+    list_tools, open_download, publish_tool, update_tool,
+)
+from app.application.permissions import ACCOUNT, AUDIT, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, MENU, allowed
+from app.application.remote_browser import RemoteBrowserUnavailable, open_eoffice
+from app.core.security import csrf_valid
+
+router = APIRouter()
+log = getLogger("uvicorn.error")
+
+
+def redirect(path, status=303):
+    return RedirectResponse(path, status_code=status)
+
+
+def csrf_token(request):
+    name = request.app.state.settings.cookie("csrf")
+    value = request.cookies.get(name, "")
+    return value if len(value) == 43 and value.isascii() else token_urlsafe(32)
+
+
+def set_cookie(request, response, name, value, max_age=None):
+    settings = request.app.state.settings
+    response.set_cookie(settings.cookie(name), value, max_age=max_age,
+                        secure=settings.secure, httponly=True, samesite="strict", path="/")
+
+
+def session_token(request):
+    return request.cookies.get(request.app.state.settings.cookie("session"), "")
+
+
+def render(request, template, status=200, **context):
+    csrf = csrf_token(request)
+    response = request.app.state.templates.TemplateResponse(
+        request=request, name=template, status_code=status,
+        context={"csrf": csrf, "menu": MENU, "allowed": allowed, **context},
+    )
+    if csrf != request.cookies.get(request.app.state.settings.cookie("csrf")):
+        set_cookie(request, response, "csrf", csrf)
+    return response
+
+
+def check_csrf(request: Request, csrf: str = Form(...)):
+    settings = request.app.state.settings
+    if request.headers.get("origin") not in (None, settings.base_url) or not csrf_valid(
+        request.cookies.get(settings.cookie("csrf"), ""), csrf
+    ):
+        request.app.state.audit.record(request.state.request_id, "system", "denied",
+                                       result="failure", severity="warning")
+        raise HTTPException(403, "Yêu cầu không hợp lệ. Hãy tải lại trang.")
+
+
+def current_account(request):
+    return request.app.state.auth.account(session_token(request))
+
+
+def require(permission=None):
+    def guard(request: Request):
+        account = (getattr(request.state, "maxtool_uploader", None)
+                   if permission == MAXTOOL_UPLOAD else None) or current_account(request)
+        if account is None or (permission and not allowed(account, permission)):
+            request.app.state.audit.record(request.state.request_id, "system", "denied", account,
+                                           result="failure", severity="warning")
+            if account is None:
+                raise HTTPException(303, headers={"Location": "/login?notice=expired"})
+            raise HTTPException(403, "Bạn không có quyền truy cập.")
+        return account
+    return guard
+
+
+@router.get("/login")
+def login_page(request: Request):
+    if current_account(request):
+        return redirect("/")
+    messages = {
+        "expired": "Phiên đã hết hạn. Vui lòng đăng nhập.",
+        "changed": "Đã đổi mật khẩu. Vui lòng đăng nhập lại.",
+        "logout": "Bạn đã đăng xuất.",
+    }
+    return render(request, "login.html", notice=messages.get(request.query_params.get("notice")))
+
+
+@router.post("/login", dependencies=[Depends(check_csrf)])
+def login(request: Request, username: str = Form(...), password: str = Form(...)):
+    client = request.client.host if request.client else "unknown"
+    token, status = request.app.state.auth.login(
+        username, password, client, request.state.request_id, session_token(request),
+    )
+    if not token:
+        message = ("Bạn đã thử quá nhiều lần. Vui lòng thử lại sau 15 phút." if status == 429
+                   else "Tên đăng nhập hoặc mật khẩu không đúng.")
+        response = render(request, "login.html", status, error=message)
+        if status == 429:
+            response.headers["Retry-After"] = "900"
+        return response
+    response = redirect("/")
+    set_cookie(request, response, "session", token, 28800)
+    set_cookie(request, response, "csrf", token_urlsafe(32))
+    return response
+
+
+@router.post("/logout", dependencies=[Depends(check_csrf)])
+def logout(request: Request, account=Depends(require())):
+    request.app.state.auth.logout(account, session_token(request), request.state.request_id)
+    response = redirect("/login?notice=logout")
+    set_cookie(request, response, "session", "", 0)
+    set_cookie(request, response, "csrf", "", 0)
+    return response
+
+
+@router.get("/")
+def dashboard(request: Request, account=Depends(require(DASHBOARD.permission))):
+    overview = request.app.state.dashboard.overview(account)
+    request.app.state.audit.record(request.state.request_id, "dashboard", "access", account)
+    return render(request, "dashboard.html", section=DASHBOARD, account=account, **overview)
+
+
+def filter_context(request):
+    raw = request.query_params
+    try:
+        filters = audit_filters(raw)
+    except (ValueError, OverflowError) as error:
+        raise HTTPException(400, "Khoảng thời gian lọc không hợp lệ.") from error
+    selected = {key: raw[key][:120] for key in filters}
+    return filters, selected
+
+
+@router.get("/audit")
+def audit_list(request: Request, page: int = 1, account=Depends(require(AUDIT.permission))):
+    if not 1 <= page <= 5000:
+        raise HTTPException(400, "Số trang không hợp lệ.")
+    filters, selected = filter_context(request)
+    if page == 1 and not filters:
+        request.app.state.audit.record(request.state.request_id, "audit", "access", account)
+    rows, has_more = request.app.state.audit.page(filters, page)
+    return render(
+        request, "audit.html", section=AUDIT, account=account, rows=rows, page=page,
+        previous=urlencode({**selected, "page": page - 1}) if page > 1 else "",
+        next_page=urlencode({**selected, "page": page + 1}) if has_more and page < 5000 else "",
+        query=urlencode(selected), selected=selected, filter_choices=FILTER_CHOICES,
+    )
+
+
+@router.get("/audit/export")
+def audit_export(request: Request, account=Depends(require("audit.export"))):
+    filters, _ = filter_context(request)
+    try:
+        csv = request.app.state.audit.export(filters)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    request.app.state.audit.record(request.state.request_id, "audit", "export", account)
+    return Response(csv, media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="nhat-ky.csv"'})
+
+
+@router.get("/audit/{event_id}")
+def audit_detail(request: Request, event_id: int, account=Depends(require(AUDIT.permission))):
+    if not 1 <= event_id <= 9223372036854775807:
+        raise HTTPException(404, "Không tìm thấy bản ghi.")
+    row = request.app.state.audit.detail(event_id)
+    if row is None:
+        raise HTTPException(404, "Không tìm thấy bản ghi.")
+    return render(request, "audit_detail.html", section=AUDIT, account=account, row=row)
+
+
+@router.get("/account")
+def account_page(request: Request, account=Depends(require(ACCOUNT.permission))):
+    request.app.state.audit.record(request.state.request_id, "account", "access", account)
+    notice = "Đã cập nhật thông tin tài khoản." if request.query_params.get("saved") == "1" else None
+    return render(request, "account.html", section=ACCOUNT, account=account, notice=notice)
+
+
+@router.post("/account/profile", dependencies=[Depends(check_csrf)])
+def profile(request: Request, full_name: str = Form(...), account=Depends(require(ACCOUNT.permission))):
+    error = request.app.state.accounts.update_name(account, full_name, request.state.request_id)
+    if error:
+        return render(request, "account.html", 400, section=ACCOUNT, account=account, error=error)
+    return redirect("/account?saved=1")
+
+
+@router.post("/account/password", dependencies=[Depends(check_csrf)])
+def change_password(request: Request, current: str = Form(...), new: str = Form(...),
+                    confirmation: str = Form(...), account=Depends(require(ACCOUNT.permission))):
+    error = request.app.state.accounts.change_password(account, current, new, confirmation,
+                                                        request.state.request_id)
+    if error:
+        return render(request, "account.html", 400, section=ACCOUNT, account=account, error=error)
+    response = redirect("/login?notice=changed")
+    set_cookie(request, response, "session", "", 0)
+    set_cookie(request, response, "csrf", "", 0)
+    return response
+
+
+@router.get(EOFFICE.path)
+def eoffice_page(request: Request, account=Depends(require(EOFFICE.permission))):
+    return render(request, "eoffice.html", section=EOFFICE, account=account,
+                  configured=bool(request.app.state.settings.browserless_token))
+
+
+@router.post(EOFFICE.path, dependencies=[Depends(check_csrf)])
+def eoffice_session(request: Request, account=Depends(require(EOFFICE.permission))):
+    token = request.app.state.settings.browserless_token
+    try:
+        if not token:
+            raise RemoteBrowserUnavailable("configuration")
+        viewer = open_eoffice(token)
+    except RemoteBrowserUnavailable as error:
+        log.warning("eoffice_session_unavailable request_id=%s stage=%s",
+                    request.state.request_id, error)
+        request.app.state.audit.record(request.state.request_id, "browser", "access", account,
+                                       result="failure", severity="warning")
+        return render(request, "eoffice.html", status=503, section=EOFFICE, account=account,
+                      configured=bool(token), error="Không thể mở phiên trình duyệt từ xa. Vui lòng thử lại.")
+    request.app.state.audit.record(request.state.request_id, "browser", "access", account)
+    return render(request, "eoffice.html", section=EOFFICE, account=account, viewer=viewer)
+
+
+@router.get(MAXTOOL.path)
+def maxtool_page(request: Request, page: int = Query(1, ge=1), account=Depends(require())):
+    token = request.app.state.settings.maxtool_token
+    try:
+        tools, has_more = list_tools(token, page)
+    except MaxToolUnavailable as exc:
+        return render(request, "maxtool.html", 503, section=MAXTOOL, account=account, error=str(exc))
+    notices = {"updated": "Đã cập nhật tool.", "deleted": "Đã xóa tool."}
+    notice = ("Đã thêm tool." if request.query_params.get("added") == "1"
+              else notices.get(request.query_params.get("status")))
+    return render(request, "maxtool.html", section=MAXTOOL, account=account, tools=tools, page=page,
+                  has_more=has_more, can_upload=allowed(account, MAXTOOL_UPLOAD), notice=notice)
+
+
+@router.post(UPLOAD_PATH, dependencies=[Depends(check_csrf)])
+def maxtool_upload(request: Request, title: str = Form(..., max_length=120),
+                   description: str = Form("", max_length=500), file: UploadFile = File(...),
+                   account=Depends(require(MAXTOOL_UPLOAD))):
+    try:
+        if not title.strip():
+            raise ValueError("Nhập tên tool.")
+        publish_tool(request.app.state.settings.maxtool_token, title.strip(), description.strip(), file)
+    except (ValueError, MaxToolUnavailable) as exc:
+        return render(request, "maxtool.html", 503 if isinstance(exc, MaxToolUnavailable) else 400,
+                      section=MAXTOOL, account=account, can_upload=True, error=str(exc))
+    request.app.state.audit.record(request.state.request_id, "maxtool", "create", account)
+    return redirect("/maxtool?added=1")
+
+
+@router.get("/maxtool/{release_id}/edit")
+def maxtool_edit(request: Request, release_id: int, account=Depends(require(MAXTOOL_UPLOAD))):
+    try:
+        tool = get_tool(request.app.state.settings.maxtool_token, release_id)
+    except MaxToolNotFound:
+        raise HTTPException(404, "Không tìm thấy tool.") from None
+    except MaxToolUnavailable as exc:
+        return render(request, "maxtool_edit.html", 503, section=MAXTOOL, account=account, error=str(exc))
+    return render(request, "maxtool_edit.html", section=MAXTOOL, account=account, tool=tool)
+
+
+@router.post(UPDATE_PATH, dependencies=[Depends(check_csrf)])
+def maxtool_update(request: Request, release_id: int = Form(..., gt=0),
+                   title: str = Form(..., max_length=120), description: str = Form("", max_length=500),
+                   version: str = Form("", max_length=40), file: UploadFile | None = File(None),
+                   account=Depends(require(MAXTOOL_UPLOAD))):
+    title, description, version = title.strip(), description.strip(), version.strip()
+    try:
+        if not title:
+            raise ValueError("Nhập tên tool.")
+        update_tool(request.app.state.settings.maxtool_token, release_id, title, description, version,
+                    file if file and file.filename else None)
+    except MaxToolNotFound:
+        raise HTTPException(404, "Không tìm thấy tool.") from None
+    except (MaxToolUnavailable, ValueError) as exc:
+        tool = {"id": release_id, "name": title, "description": description, "version": version}
+        return render(request, "maxtool_edit.html", 503 if isinstance(exc, MaxToolUnavailable) else 400,
+                      section=MAXTOOL, account=account, tool=tool, error=str(exc))
+    request.app.state.audit.record(request.state.request_id, "maxtool", "update", account)
+    return redirect("/maxtool?status=updated")
+
+
+@router.post("/maxtool/{release_id}/delete", dependencies=[Depends(check_csrf)])
+def maxtool_delete(request: Request, release_id: int, confirm: str = Form(...),
+                   account=Depends(require(MAXTOOL_UPLOAD))):
+    if confirm != "yes":
+        raise HTTPException(400, "Cần xác nhận xóa tool.")
+    try:
+        delete_tool(request.app.state.settings.maxtool_token, release_id)
+    except MaxToolNotFound:
+        raise HTTPException(404, "Không tìm thấy tool.") from None
+    except MaxToolUnavailable as exc:
+        return render(request, "maxtool_edit.html", 503, section=MAXTOOL, account=account, error=str(exc))
+    request.app.state.audit.record(request.state.request_id, "maxtool", "delete", account)
+    return redirect("/maxtool?status=deleted")
+
+
+@router.get("/maxtool/{release_id}/download/{asset_id}")
+def maxtool_download(request: Request, release_id: int, asset_id: int, account=Depends(require())):
+    resources = ExitStack()
+    try:
+        download = open_download(request.app.state.settings.maxtool_token, release_id, asset_id, resources)
+        if download is None:
+            raise HTTPException(404, "Không tìm thấy tệp.")
+        name, upstream = download
+        request.app.state.audit.record(request.state.request_id, "maxtool", "download", account)
+        return StreamingResponse(upstream.iter_bytes(), media_type="application/octet-stream",
+                                 headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}"},
+                                 background=BackgroundTask(resources.close))
+    except (httpx.HTTPError, MaxToolUnavailable):
+        resources.close()
+        return render(request, "maxtool.html", 503, section=MAXTOOL, account=account,
+                      error="Không thể tải tệp từ kho Max tool.")
+    except Exception:
+        resources.close()
+        raise
+
+
+@router.get("/health")
+def health(request: Request):
+    request.app.state.repository.healthy()
+    return {"status": "ok"}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="data-card foundation-card">
+  {% if viewer %}
+    <p>Đăng nhập trực tiếp trong cửa sổ VNPT. Phiên xem kéo dài tối đa 90 giây.</p>
+    <iframe class="foundation-remote-browser" src="{{ viewer }}" title="Trình duyệt từ xa eOffice"
+            referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
+    <a class="btn-secondary" href="{{ section.path }}">Quay lại</a>
+  {% elif configured %}
+    <form method="post" action="{{ section.path }}"{% if not error %} id="eoffice-autostart"{% endif %}>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn-primary" type="submit">{{ "Thử lại" if error else "Mở eOffice" }}</button>
+      <p role="status" hidden>Đang mở Quản lý văn bản…</p>
+    </form>
+    {% if not error %}<script defer src="/static/eoffice.js"></script>{% endif %}
+  {% elif not error %}
+    <p>Trình duyệt từ xa chưa được cấu hình.</p>
+  {% endif %}
+</section>
+{% endblock %}

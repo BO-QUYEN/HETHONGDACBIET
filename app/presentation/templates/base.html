@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a5da8">
+  <title>{{ section.title }} · Hệ thống quản trị đặc biệt</title>
+  <link rel="icon" href="/static/images/system-logo.png">
+  <link rel="stylesheet" href="/static/tailwind-built.css">
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/foundation.css?v={{ foundation_css_version }}">
+  <script defer src="/static/foundation.js"></script>
+</head>
+<body class="min-h-screen bg-sky-50 text-slate-900 antialiased">
+<svg class="icon-sprite" aria-hidden="true">
+  <symbol id="icon-dashboard" viewBox="0 0 24 24"><path d="M4 13h7V4H4v9Zm0 7h7v-5H4v5Zm9 0h7v-9h-7v9Zm0-16v5h7V4h-7Z"/></symbol>
+  <symbol id="icon-users" viewBox="0 0 24 24"><path d="M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm8.5 1.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2 21a6 6 0 0 1 12 0H2Zm12.5-1.5a8 8 0 0 0-1-4.2 5.4 5.4 0 0 1 8.5 4.2Z"/></symbol>
+  <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3Zm-1 14-4-4 1.4-1.4L11 13.2l5.6-5.6L18 9l-7 7Z"/></symbol>
+  <symbol id="icon-audit" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6V2Zm8 1.5V8h4.5L14 3.5ZM8 12h8v2H8v-2Zm0 4h8v2H8v-2Z"/></symbol>
+</svg>
+<div class="app-shell min-h-screen">
+  <aside class="sidebar border-b border-sky-100 bg-sky-50 px-4 py-3 shadow-lg lg:px-5 lg:py-6" id="sidebar">
+    <div class="foundation-sidebar-header">
+      <a class="brand-link" href="/" aria-label="Hệ thống quản trị đặc biệt">
+        <img class="brand-logo" src="/static/images/system-logo-96.webp" width="96" height="96" alt="Logo hệ thống">
+      </a>
+      <button class="menu-button lg:hidden" id="menu-button" type="button" aria-label="Menu điều hướng" aria-controls="main-navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+    </div>
+    {% macro link(item) %}
+      <a class="nav-item {{ 'active' if item == section }} {{ 'child' if item.group }}" href="{{ item.path }}" {% if item == section %}aria-current="page"{% endif %}>
+        <svg class="nav-svg" aria-hidden="true"><use href="#icon-{{ item.icon }}"></use></svg><span>{{ item.title }}</span>
+      </a>
+    {% endmacro %}
+    <nav id="main-navigation" class="mt-3 hidden gap-2 lg:grid" aria-label="Điều hướng chính">
+      <div class="nav-tree">
+      {% for item in menu if not item.group and allowed(account, item.permission) %}{{ link(item) }}{% endfor %}
+      {% for group, items in menu | groupby('group') if group %}
+        {% set permitted = items | selectattr('permission', 'in', account.permissions) | list %}
+        {% if permitted %}
+          <details class="nav-group" open>
+            <summary><span class="chevron">›</span><svg class="nav-svg" aria-hidden="true"><use href="#icon-shield"></use></svg><strong>{{ group }}</strong></summary>
+            {% for item in permitted %}{{ link(item) }}{% endfor %}
+          </details>
+        {% endif %}
+      {% endfor %}
+      </div>
+    </nav>
+    <div class="sidebar-bottom foundation-sidebar-footer">
+      <details class="foundation-user">
+        <summary aria-label="Tài khoản {{ account.full_name }}">
+          <span class="user-avatar compact" aria-hidden="true">{{ account.full_name[0] }}</span>
+          <span class="foundation-user-label">
+            <strong>{{ account.full_name }}</strong>
+          </span>
+        </summary>
+        <div class="foundation-user-panel">
+          <p>{{ account.username }} · {{ account.roles | join(', ') }}</p>
+          <form action="/logout" method="post">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="dropdown-action danger">Đăng xuất</button>
+          </form>
+        </div>
+      </details>
+      <footer class="foundation-sidebar-version">Phiên bản {{ app_version }}</footer>
+    </div>
+  </aside>
+  <main class="app-main flex min-h-screen min-w-0 flex-col px-4 pb-6 pt-4 sm:px-6 lg:px-8 lg:pt-6 xl:px-10">
+    <header class="page-header">
+      <div>{% if section.group %}<p class="eyebrow">{{ section.group }}</p>{% endif %}<h1>{{ section.title }}</h1></div>
+      {% block actions %}{% endblock %}
+    </header>
+    {% if notice %}<div class="notice foundation-notice" role="status">{{ notice }}</div>{% endif %}
+    {% if error %}<div class="notice warning foundation-notice" role="alert">{{ error }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

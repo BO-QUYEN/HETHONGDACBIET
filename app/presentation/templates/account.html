@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="data-card foundation-card">
+  <h2>Thông tin tài khoản</h2>
+  <dl class="foundation-grid">
+    <div><dt>Tên đăng nhập</dt><dd>{{ account.username }}</dd></div>
+    <div><dt>Họ và tên</dt><dd>{{ account.full_name }}</dd></div>
+    <div><dt>Vai trò</dt><dd>{{ account.roles | join(', ') }}</dd></div>
+    <div><dt>Trạng thái</dt><dd><span class="foundation-badge success">Hoạt động</span></dd></div>
+    <div><dt>Ngày tạo</dt><dd>{{ account.created_at | local_time }}</dd></div>
+    <div><dt>Đăng nhập gần nhất</dt><dd>{{ account.last_login_at | local_time }}</dd></div>
+    <div><dt>Cập nhật gần nhất</dt><dd>{{ account.updated_at | local_time }}</dd></div>
+  </dl>
+</section>
+<div class="foundation-account">
+  <section class="data-card foundation-card">
+    <h2>Chỉnh sửa thông tin hiển thị</h2>
+    <form action="/account/profile" method="post" class="foundation-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Họ và tên<input class="form-control" name="full_name" value="{{ account.full_name }}" maxlength="120" required></label>
+      <button class="btn-primary">Lưu thông tin</button>
+    </form>
+  </section>
+  <section class="data-card foundation-card">
+    <h2>Đổi mật khẩu</h2>
+    <form action="/account/password" method="post" class="foundation-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Mật khẩu hiện tại<input class="form-control" name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
+      <label>Mật khẩu mới<input class="form-control" name="new" type="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
+      <label>Xác nhận mật khẩu mới<input class="form-control" name="confirmation" type="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
+      <p>Đổi mật khẩu sẽ kết thúc tất cả phiên đăng nhập của tài khoản.</p>
+      <button class="btn-primary">Đổi mật khẩu</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
