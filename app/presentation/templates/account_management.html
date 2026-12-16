@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block actions %}<a class="btn-secondary" href="/account">Hồ sơ của tôi</a>{% endblock %}
+{% block content %}
+<section class="data-card foundation-card">
+  <h2>Thêm tài khoản</h2>
+  <form method="post" class="foundation-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Tên đăng nhập <input name="username" maxlength="64" autocomplete="off" required></label>
+    <label>Họ và tên <input name="name" maxlength="120" required></label>
+    <label>Mật khẩu <input name="password" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label>
+    <button class="btn-primary" name="operation" value="create">Thêm tài khoản</button>
+  </form>
+</section>
+<section class="data-card foundation-card">
+  <form method="get" class="foundation-actions">
+    <label>Tìm kiếm <input type="search" name="q" value="{{ query }}" maxlength="120"></label>
+    <label>Trạng thái <select name="status">
+      <option value="">Tất cả</option><option value="active"{% if status_filter == 'active' %} selected{% endif %}>Hoạt động</option>
+      <option value="locked"{% if status_filter == 'locked' %} selected{% endif %}>Đã khóa</option>
+    </select></label>
+    <button class="btn-secondary">Lọc</button>
+  </form>
+  <div class="foundation-table"><table>
+    <thead><tr><th>Tài khoản</th><th>Họ và tên</th><th>Nhóm quyền</th><th>Trạng thái</th><th>Đăng nhập gần nhất</th><th>Thao tác</th></tr></thead>
+    <tbody>{% for user in users %}<tr>
+      <td>{{ user.username }}</td><td>{{ user.full_name }}</td><td>{{ user.groups | join(', ') }}</td>
+      <td>{{ 'Hoạt động' if user.active else 'Đã khóa' }}</td><td>{{ user.last_login_at | local_time }}</td>
+      <td><details><summary>Quản lý {{ user.username }}</summary>
+        <form method="post" class="foundation-form">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user_id" value="{{ user.id }}">
+          <label>Họ tên <input name="name" maxlength="120" value="{{ user.full_name }}"></label>
+          <label>Mật khẩu mới <input name="password" type="password" maxlength="128" autocomplete="new-password"></label>
+          <label>Thao tác <select name="operation"><option value="name">Sửa họ tên</option>
+            {% if 'super_admin' not in user.groups and user.username != 'admin' %}
+              <option value="{{ 'lock' if user.active else 'unlock' }}">{{ 'Khóa' if user.active else 'Mở khóa' }}</option>
+              <option value="reset">Đặt lại mật khẩu</option><option value="delete">Xóa tài khoản</option>
+            {% endif %}
+            <option value="revoke">Buộc đăng xuất mọi phiên</option>
+          </select></label>
+          <label><input type="checkbox" name="confirmed" value="true"> Xác nhận thao tác quan trọng</label>
+          <button class="btn-primary">Thực hiện</button>
+        </form>
+      </details></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}
