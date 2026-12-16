@@ -15,8 +15,20 @@ def assert_text_contrast(page, route):
         const alpha = front[3] ?? 1;
         return behind.map((value, i) => alpha * front[i] + (1 - alpha) * value);
       };
-      const root = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       const failures = [];
+      function check(element, text, foregroundColor) {
+        let background = [8, 15, 31];
+        const layers = [];
+        for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+          layers.push(channels(getComputedStyle(ancestor).backgroundColor));
+        }
+        for (const layer of layers.reverse()) background = blend(layer, background);
+        const foreground = blend(channels(foregroundColor), background);
+        const levels = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+        const ratio = (levels[0] + .05) / (levels[1] + .05);
+        if (ratio < 4.5) failures.push([text.slice(0, 65), ratio.toFixed(2), foregroundColor, background]);
+      }
+      const root = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let node = root.nextNode(); node; node = root.nextNode()) {
         const text = node.textContent.trim();
         const element = node.parentElement;
@@ -25,17 +37,14 @@ def assert_text_contrast(page, route):
         range.selectNodeContents(node);
         if (!range.getClientRects().length) continue;
         const style = getComputedStyle(element);
+        if (style.visibility === 'visible') check(element, text, style.color);
+      }
+      for (const field of document.querySelectorAll('input:not([type="checkbox"]):not([type="hidden"]), textarea, select')) {
+        if (!field.getClientRects().length || field.disabled) continue;
+        const style = getComputedStyle(field);
         if (style.visibility !== 'visible') continue;
-        let background = [8, 15, 31];
-        const layers = [];
-        for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
-          layers.push(channels(getComputedStyle(ancestor).backgroundColor));
-        }
-        for (const layer of layers.reverse()) background = blend(layer, background);
-        const foreground = blend(channels(style.color), background);
-        const levels = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
-        const ratio = (levels[0] + .05) / (levels[1] + .05);
-        if (ratio < 4.5) failures.push([text.slice(0, 65), ratio.toFixed(2), style.color, background]);
+        check(field, field.name || 'Ô nhập', style.color);
+        if (field.placeholder) check(field, field.placeholder, getComputedStyle(field, '::placeholder').color);
       }
       return failures;
     }""")
@@ -78,7 +87,7 @@ def test_responsive_navigation(server, engine, widths):
                 routes = ["/", "/audit", "/account"]
                 if viewport_width in (390, 768, 1440):
                     routes.extend(("/account/manage", "/system/catalog", "/system/roles",
-                                   "/system/assignments", "/system/logs"))
+                                   "/system/assignments", "/system/logs", "/maxtool", "/browser/eoffice", "/error-test"))
                 for route in routes:
                     page.goto(server + route)
                     assert page.locator("body").evaluate("(element) => getComputedStyle(element).colorScheme") == "dark"
