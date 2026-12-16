@@ -234,6 +234,7 @@ html:has(> body.vnpt-dark), .vnpt-dark {
 .vnpt-dark :is(.nav-item, .nav-group summary, .page-header, .login-brand-lockup) {
   color: var(--text-primary) !important;
 }
+.vnpt-dark .page-header h1 { color: var(--text-primary) !important; }
 .vnpt-dark :is(.nav-item.active, .foundation-table a, .login-password-control) { color: var(--primary) !important; }
 .vnpt-dark :is(.btn-primary, .login-submit) {
   background: #185bc9 !important;
@@ -255,6 +256,10 @@ html:has(> body.vnpt-dark), .vnpt-dark {
   border-color: var(--navy-line) !important;
   color: var(--text-primary) !important;
 }
+.vnpt-dark .foundation-table thead th { background: var(--navy-raised) !important; }
+.vnpt-dark .foundation-table tbody :is(th, td) { background: var(--navy-panel) !important; }
+.vnpt-dark .foundation-table tbody tr:nth-child(even) :is(th, td),
+.vnpt-dark .foundation-table tbody tr:hover :is(th, td) { background: var(--navy-raised) !important; }
 .vnpt-dark .foundation-table a.btn-primary { color: #fff !important; }
 .vnpt-dark .system-admin {
   --admin-line: var(--navy-line);

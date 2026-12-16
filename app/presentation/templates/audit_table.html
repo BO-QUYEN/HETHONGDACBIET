@@ -8,7 +8,7 @@
         <td>{{ modules.get(row.module, row.module) }}</td><td>{{ events.get(row.action, row.action) }}</td>
         <td><span class="foundation-badge {{ row.result }}">{{ results[row.result] }}</span></td>
         <td><span class="foundation-badge {{ row.severity }}">{{ severities[row.severity] }}</span></td>
-        <td><a href="{{ section.path }}/{{ row.id }}" data-audit-detail aria-label="Xem nhật ký {{ row.id }}">Xem</a></td>
+        <td><a href="{{ '/audit' if section.path == '/' else section.path }}/{{ row.id }}" data-audit-detail aria-label="Xem nhật ký {{ row.id }}">Xem</a></td>
       </tr>
     {% endfor %}</tbody>
   </table>

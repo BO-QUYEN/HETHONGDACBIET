@@ -48,7 +48,8 @@ def assert_text_contrast(page, route):
       }
       return failures;
     }""")
-    assert not failures, (route, failures)
+    if failures:
+        pytest.fail(f"{route}: {failures!r}", pytrace=False)
 
 
 @pytest.mark.parametrize("engine,widths", [
