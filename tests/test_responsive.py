@@ -87,7 +87,7 @@ def test_responsive_navigation(server, engine, widths):
                 routes = ["/", "/audit", "/account"]
                 if viewport_width in (390, 768, 1440):
                     routes.extend(("/account/manage", "/system/catalog", "/system/roles",
-                                   "/system/assignments", "/system/logs", "/maxtool", "/browser/eoffice", "/error-test"))
+                                   "/system/assignments", "/system/logs", "/maxtool", "/browser/eoffice"))
                 for route in routes:
                     page.goto(server + route)
                     assert page.locator("body").evaluate("(element) => getComputedStyle(element).colorScheme") == "dark"
@@ -116,5 +116,7 @@ def test_responsive_navigation(server, engine, widths):
         assert page.locator("#audit-dialog").is_visible()
         page.locator("#event-details").wait_for()
         page.get_by_role("button", name="Đóng").click()
+        page.goto(server + "/error-test")
+        assert_text_contrast(page, "/error-test")
         assert not page_errors
         browser.close()
