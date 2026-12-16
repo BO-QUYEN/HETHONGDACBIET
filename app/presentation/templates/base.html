@@ -64,7 +64,7 @@
       <footer class="foundation-sidebar-version">Phiên bản {{ app_version }}</footer>
     </div>
   </aside>
-  <main class="app-main flex min-h-screen min-w-0 flex-col px-4 pb-6 pt-4 sm:px-6 lg:px-8 lg:pt-6 xl:px-10">
+<main class="app-main flex min-h-screen min-w-0 flex-col px-4 pb-6 pt-4 sm:px-6 lg:px-8 lg:pt-6 xl:px-10{% if section.path == '/account' or section.path.startswith('/system/') %} system-admin{% endif %}">
     <header class="page-header">
       <div>{% if section.group %}<p class="eyebrow">{{ section.group }}</p>{% endif %}<h1>{{ section.title }}</h1></div>
       {% block actions %}{% endblock %}

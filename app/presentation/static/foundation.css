@@ -32,6 +32,40 @@
 .foundation-table a { color: var(--foundation-primary); text-decoration: underline; }
 .catalog-drop { padding: .35rem .6rem; border: 1px dashed #9bbad8; border-radius: .35rem; margin: .4rem 0; }
 [data-catalog-id] { cursor: grab; }
+.system-admin { --admin-line: #d4e4f3; --admin-panel: #f4faff; --admin-ink: #173f66; }
+.system-admin .page-header { margin-bottom: 1rem; }
+.system-admin .foundation-card { min-width: 0; padding: clamp(.8rem, 2vw, 1.35rem); }
+.system-admin h2 { color: var(--admin-ink); font-size: 1.05rem; font-weight: 750; margin-bottom: .85rem; }
+.system-admin .foundation-card > form { margin-block: .75rem 1rem; }
+.system-admin .foundation-card > .foundation-actions { margin-block: .7rem; }
+.system-admin label { font-weight: 650; }
+.system-admin label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: .5rem; }
+.system-admin input[type="checkbox"] { accent-color: #0a5da8; inline-size: 1rem; block-size: 1rem; flex: none; }
+.system-admin :is(input:not([type="checkbox"]):not([type="hidden"]), select, textarea) {
+  width: 100%; min-width: 0; border: 1px solid var(--admin-line); border-radius: .5rem;
+  padding: .55rem .65rem; min-height: 2.5rem; color: inherit; background: white;
+}
+.system-admin :is(form.foundation-actions, .foundation-filters) { align-items: end; gap: .65rem; }
+.system-admin .foundation-actions > label { display: grid; gap: .3rem; flex: 1 1 9rem; }
+.system-admin button[type="button"] { padding: .45rem .65rem; border: 1px solid var(--admin-line); border-radius: .45rem; background: var(--admin-panel); }
+.system-admin .foundation-table { border: 1px solid var(--admin-line); border-radius: .65rem; margin-block: .75rem; }
+.system-admin .foundation-table :is(th, td) { padding: .7rem .8rem; vertical-align: top; }
+.system-admin .foundation-table tbody tr:nth-child(even) { background: var(--admin-panel); }
+.system-admin .foundation-table td { max-width: 20rem; white-space: normal; overflow-wrap: anywhere; }
+.system-admin .foundation-table td form { min-width: min(12rem, 45vw); }
+.system-admin fieldset { border: 1px solid var(--admin-line); border-radius: .65rem; padding: .65rem; }
+.system-admin fieldset label { display: inline-flex; margin: .25rem .6rem .25rem 0; }
+.system-admin summary { cursor: pointer; }
+.system-admin :is(#catalog-tree, #permission-tree, #permission-preview-list) { list-style: none; padding: .55rem; margin: .5rem 0; border: 1px solid var(--admin-line); border-radius: .65rem; background: var(--admin-panel); }
+.system-admin :is(#catalog-tree, #permission-tree, #permission-preview-list) ul { padding-inline-start: clamp(.35rem, 1.3vw, 1rem); border-inline-start: 1px solid var(--admin-line); margin-inline-start: .35rem; }
+.system-admin :is(#catalog-tree, #permission-tree, #permission-preview-list) li { padding: .35rem; overflow-wrap: anywhere; }
+.system-admin #catalog-tree li > details:not([data-catalog-branch]) { margin-block: .35rem; padding-inline: .45rem; }
+.system-admin #catalog-tree .nav-svg { display: inline-block; vertical-align: middle; }
+.system-admin .catalog-drop { font-size: .82rem; color: var(--admin-ink); }
+.system-catalog-layout { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1280px) {
+  .system-catalog-layout { grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); }
+}
 .maxtool-table { margin-top: .8rem; }
 .maxtool-table table { min-width: 32rem; table-layout: fixed; }
 .maxtool-table .maxtool-name-col { width: 25%; }
