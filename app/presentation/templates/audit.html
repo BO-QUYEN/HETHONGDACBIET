@@ -4,7 +4,7 @@
 {% endblock %}
 {% block content %}
 <section class="data-card foundation-card">
-  <form action="/audit" class="foundation-grid foundation-filters" data-audit-filter>
+  <form action="{{ section.path }}" class="foundation-grid foundation-filters" data-audit-filter>
     <label>Tìm kiếm<input class="form-control" name="q" type="search" maxlength="120" value="{{ selected.get('q', '') }}"></label>
     <label>Tài khoản<input class="form-control" name="username" maxlength="64" value="{{ selected.get('username', '') }}"></label>
     <label>Từ ngày<input class="form-control" name="start" type="date" value="{{ selected.get('start', '') }}"></label>
@@ -20,17 +20,17 @@
     {% endfor %}
     <div class="foundation-actions">
       <button class="btn-primary">Lọc nhật ký</button>
-      <a class="btn-secondary" href="/audit">Xóa bộ lọc</a>
+      <a class="btn-secondary" href="{{ section.path }}">Xóa bộ lọc</a>
     </div>
   </form>
   <div id="audit-loading" hidden role="status"><span class="sr-only">Đang tải nhật ký…</span><div class="foundation-skeleton" aria-hidden="true"></div></div>
   <div id="audit-results">
     {% include 'audit_table.html' %}
     <nav class="foundation-actions foundation-pages" aria-label="Phân trang nhật ký">
-      {% if previous %}<a class="btn-secondary" href="/audit?{{ previous }}">Trang trước</a>{% endif %}
+      {% if previous %}<a class="btn-secondary" href="{{ section.path }}?{{ previous }}">Trang trước</a>{% endif %}
       <span>Trang {{ page }}</span>
-      {% if next_page %}<a class="btn-secondary" href="/audit?{{ next_page }}">Trang tiếp</a>{% endif %}
-      <a class="btn-secondary" href="/audit?{{ query }}">Làm mới</a>
+      {% if next_page %}<a class="btn-secondary" href="{{ section.path }}?{{ next_page }}">Trang tiếp</a>{% endif %}
+      <a class="btn-secondary" href="{{ section.path }}?{{ query }}">Làm mới</a>
     </nav>
   </div>
 </section>

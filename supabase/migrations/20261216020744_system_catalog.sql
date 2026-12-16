@@ -1,4 +1,14 @@
 begin;
+alter table admin_core.roles
+ add column name text,
+ add column description text not null default '',
+ add column is_active boolean not null default true,
+ add column created_at timestamptz not null default now(),
+ add column updated_at timestamptz not null default now(),
+ add constraint super_admin_active check (code <> 'super_admin' or is_active);
+update admin_core.roles set name = case when code='super_admin' then 'Super Admin' else code end;
+alter table admin_core.roles alter column name set not null;
+create unique index roles_name_folded on admin_core.roles(lower(name));
 create table admin_core.menus (
  id bigint generated always as identity primary key,
  parent_id bigint references admin_core.menus on delete restrict,
@@ -27,7 +37,16 @@ alter table admin_core.role_menus enable row level security;
 create policy backend_access on admin_core.menus to admin_app using (true) with check (true);
 create policy backend_access on admin_core.role_menus to admin_app using (true) with check (true);
 grant select, insert, update, delete on admin_core.menus to admin_app;
-grant select on admin_core.role_menus to admin_app;
+grant select, insert, delete on admin_core.role_menus to admin_app;
+grant insert, delete on admin_core.roles to admin_app;
+grant update (name,description,is_active,updated_at) on admin_core.roles to admin_app;
+grant insert, delete on admin_core.user_roles to admin_app;
+grant delete on admin_core.role_permissions to admin_app;
+grant insert (username,full_name,password_hash) on admin_core.users to admin_app;
+grant delete on admin_core.users to admin_app;
+grant update (active) on admin_core.users to admin_app;
+alter table admin_core.audit_logs add column target text,
+ add column before_state jsonb, add column after_state jsonb;
 grant usage on sequence admin_core.menus_id_seq to admin_app;
 
 insert into admin_core.menus(code,name,icon,path,node_type,sort_order,protected) values
@@ -41,6 +60,9 @@ select p.id, c.code,c.name,c.icon,c.path,'page',c.position,true
 from (values
  ('system','account','Tài khoản','users','/account',10),
  ('system','catalog','Danh mục','audit','/system/catalog',20),
+ ('system','roles','Nhóm quyền','shield','/system/roles',30),
+ ('system','assignments','Phân quyền','users','/system/assignments',40),
+ ('system','system_logs','Nhật ký hệ thống','audit','/system/logs',50),
  ('browser','eoffice','Quản lý văn bản','audit','/browser/eoffice',10)
 ) c(parent,code,name,icon,path,position)
 join admin_core.menus p on p.code=c.parent;

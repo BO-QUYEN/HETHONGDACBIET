@@ -17,6 +17,9 @@ EOFFICE = Section("/browser/eoffice", "Quản lý văn bản", "audit", "browser
 MAXTOOL = Section("/maxtool", "Max tool", "audit", "")
 MAXTOOL_UPLOAD = "maxtool.upload"
 CATALOG = Section("/system/catalog", "Danh mục", "audit", "catalog")
+ROLES = Section("/system/roles", "Nhóm quyền", "shield", "roles")
+ASSIGNMENTS = Section("/system/assignments", "Phân quyền", "users", "assignments")
+SYSTEM_LOGS = Section("/system/logs", "Nhật ký hệ thống", "audit", "system_logs")
 MENU_ACCESS = {"dashboard.read": "dashboard", "audit.read": "audit",
                "account.manage": "account", "browser.eoffice": "eoffice",
                "maxtool": "maxtool", "catalog": "catalog"}

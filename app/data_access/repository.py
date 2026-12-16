@@ -1,4 +1,5 @@
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from app.domain.models import Account
@@ -6,9 +7,11 @@ from app.domain.models import Account
 
 ACCOUNT_COLUMNS = """
     u.id, u.username, u.full_name, u.active, u.created_at, u.updated_at, u.last_login_at,
-    array(select role_code from admin_core.user_roles where user_id = u.id order by role_code) as roles,
+    array(select ur.role_code from admin_core.user_roles ur join admin_core.roles r on r.code=ur.role_code
+          where ur.user_id = u.id and r.is_active order by ur.role_code) as roles,
     array(select distinct rp.permission_code from admin_core.user_roles ur
-          join admin_core.role_permissions rp using (role_code) where ur.user_id = u.id) as permissions,
+          join admin_core.role_permissions rp using (role_code) join admin_core.roles r on r.code=ur.role_code
+          where ur.user_id = u.id and r.is_active) as permissions,
     array(select id from granted where user_id = u.id or code = 'maxtool') as menu_ids,
     array(select code from granted where user_id = u.id or code = 'maxtool') as menu_codes
 """
@@ -48,7 +51,8 @@ class Repository:
                 ), granted as (
                     select distinct v.id, v.code, ur.user_id from visible v
                     left join admin_core.role_menus rm on rm.menu_id = v.id
-                    left join admin_core.user_roles ur using (role_code)
+                    left join admin_core.roles r on r.code=rm.role_code and r.is_active
+                    left join admin_core.user_roles ur on ur.role_code=r.code
                 )
                 select {ACCOUNT_COLUMNS} from admin_core.sessions s
                 join admin_core.users u on s.user_id = u.id
@@ -101,12 +105,15 @@ class Repository:
                    (password_hash, account.id))
         db.execute("delete from admin_core.sessions where user_id = %s", (account.id,))
 
-    def audit(self, db, user_id, username, module, action, description, result, severity, request_id):
+    def audit(self, db, user_id, username, module, action, description, result, severity, request_id,
+              target=None, before=None, after=None):
         db.execute("""
             insert into admin_core.audit_logs
-            (user_id, username, module, action, description, result, severity, request_id)
-            values (%s, %s, %s, %s, %s, %s, %s, %s)
-        """, (user_id, username, module, action, description, result, severity, request_id))
+            (user_id, username, module, action, description, result, severity, request_id,
+             target, before_state, after_state)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """, (user_id, username, module, action, description, result, severity, request_id,
+              target, Jsonb(before) if before is not None else None, Jsonb(after) if after is not None else None))
 
     def audit_page(self, filters, limit, offset=0):
         clauses = []

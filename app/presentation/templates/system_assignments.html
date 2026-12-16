@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="data-card foundation-card">
+  <form method="post" class="foundation-form" id="assignment-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="foundation-table"><table>
+      <thead><tr><th>Chọn</th><th>Tên đăng nhập</th><th>Họ và tên</th><th>Nhóm hiện tại</th><th>Trạng thái</th></tr></thead>
+      <tbody>{% for user in users %}<tr>
+        <td><input type="checkbox" name="users" value="{{ user.id }}" aria-label="Chọn {{ user.username }}"></td>
+        <td>{{ user.username }}</td><td>{{ user.full_name }}</td><td>{{ user.groups | join(', ') }}</td>
+        <td>{{ "Hoạt động" if user.active else "Đã khóa" }}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <fieldset><legend>Nhóm quyền</legend>
+      {% for role in roles if role.code != 'super_admin' %}
+      <label><input type="checkbox" name="groups_selected" value="{{ role.code }}"> {{ role.name }}{% if not role.is_active %} · Đã tắt{% endif %}</label>
+      {% endfor %}
+    </fieldset>
+    <label>Thao tác <select name="mode"><option value="add">Gán</option><option value="remove">Thu hồi</option><option value="replace">Thay thế toàn bộ nhóm thường</option></select></label>
+    <p id="assignment-count" role="status">0 tài khoản được chọn</p>
+    <label><input type="checkbox" name="confirmed" value="true" required> Xác nhận thay đổi</label>
+    <button class="btn-primary">Lưu cấu hình</button>
+  </form>
+</section>
+<script defer src="/static/system-tree.js"></script>
+{% endblock %}

@@ -60,10 +60,11 @@ class AuditLogService:
         self.repository = repository
 
     def record(self, request_id, module, action, account=None, *, db=None,
-               result="success", severity="info"):
+               result="success", severity="info", target=None, before=None, after=None):
         actor_id = account.id if account else None
         username = account.username if account else None
-        values = (actor_id, username, module, action, EVENTS[action], result, severity, request_id)
+        values = (actor_id, username, module, action, EVENTS[action], result, severity, request_id,
+                  target, before, after)
         if db is not None:
             self.repository.audit(db, *values)
             return True

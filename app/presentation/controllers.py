@@ -2,6 +2,7 @@ from contextlib import ExitStack
 from logging import getLogger
 from secrets import token_urlsafe
 from urllib.parse import quote, urlencode
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
@@ -14,7 +15,9 @@ from app.application.maxtool import (
     list_tools, open_download, publish_tool, update_tool,
 )
 from app.application.catalog import catalog_tree, change_node, create_node
-from app.application.permissions import ACCOUNT, AUDIT, CATALOG, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, Section, allowed
+from app.application.groups import accounts, assign_groups, groups, save_group
+from app.application.user_admin import change_user
+from app.application.permissions import ACCOUNT, ASSIGNMENTS, AUDIT, CATALOG, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, ROLES, SYSTEM_LOGS, Section, allowed
 from app.application.remote_browser import RemoteBrowserUnavailable, open_eoffice
 from app.core.security import csrf_valid
 
@@ -145,6 +148,15 @@ def filter_context(request):
 
 @router.get("/audit")
 def audit_list(request: Request, page: int = 1, account=Depends(require(AUDIT.permission))):
+    return audit_view(request, page, account, AUDIT)
+
+
+@router.get(SYSTEM_LOGS.path)
+def system_logs(request: Request, page: int = 1, account=Depends(require(SYSTEM_LOGS.permission))):
+    return audit_view(request, page, account, SYSTEM_LOGS)
+
+
+def audit_view(request, page, account, section):
     if not 1 <= page <= 5000:
         raise HTTPException(400, "Số trang không hợp lệ.")
     filters, selected = filter_context(request)
@@ -152,7 +164,7 @@ def audit_list(request: Request, page: int = 1, account=Depends(require(AUDIT.pe
         request.app.state.audit.record(request.state.request_id, "audit", "access", account)
     rows, has_more = request.app.state.audit.page(filters, page)
     return render(
-        request, "audit.html", section=AUDIT, account=account, rows=rows, page=page,
+        request, "audit.html", section=section, account=account, rows=rows, page=page,
         previous=urlencode({**selected, "page": page - 1}) if page > 1 else "",
         next_page=urlencode({**selected, "page": page + 1}) if has_more and page < 5000 else "",
         query=urlencode(selected), selected=selected, filter_choices=FILTER_CHOICES,
@@ -173,12 +185,50 @@ def audit_export(request: Request, account=Depends(require("audit.export"))):
 
 @router.get("/audit/{event_id}")
 def audit_detail(request: Request, event_id: int, account=Depends(require(AUDIT.permission))):
+    return audit_event_view(request, event_id, account, AUDIT)
+
+
+@router.get("/system/logs/{event_id}")
+def system_log_detail(request: Request, event_id: int, account=Depends(require(SYSTEM_LOGS.permission))):
+    return audit_event_view(request, event_id, account, SYSTEM_LOGS)
+
+
+def audit_event_view(request, event_id, account, section):
     if not 1 <= event_id <= 9223372036854775807:
         raise HTTPException(404, "Không tìm thấy bản ghi.")
     row = request.app.state.audit.detail(event_id)
     if row is None:
         raise HTTPException(404, "Không tìm thấy bản ghi.")
-    return render(request, "audit_detail.html", section=AUDIT, account=account, row=row)
+    return render(request, "audit_detail.html", section=section, account=account, row=row)
+
+
+@router.get("/account/manage")
+def account_management(request: Request, q: str = "", status: str = "",
+                       account=Depends(require("account.admin"))):
+    with request.app.state.repository.transaction() as db:
+        users = accounts(db)
+    query = q.strip().casefold()[:120]
+    users = [user for user in users if query in (user["username"] + " " + user["full_name"]).casefold()
+             and (status not in {"active", "locked"} or user["active"] == (status == "active"))]
+    return render(request, "account_management.html", section=ACCOUNT, account=account,
+                  users=users, query=q[:120], status=status)
+
+
+@router.post("/account/manage", dependencies=[Depends(check_csrf)])
+def manage_user(request: Request, operation: str = Form(...), user_id: UUID | None = Form(None),
+                username: str = Form("", max_length=64), name: str = Form("", max_length=120),
+                password: str = Form("", max_length=128), confirmed: bool = Form(False),
+                account=Depends(require("account.admin"))):
+    try:
+        if operation in {"delete", "lock", "reset", "revoke"} and not confirmed:
+            raise ValueError("Cần xác nhận thao tác.")
+        with request.app.state.repository.transaction() as db:
+            action, target, before, after = change_user(db, user_id, operation, username, name, password)
+            request.app.state.audit.record(request.state.request_id, "account", action, account, db=db,
+                                          target=target, before=before, after=after)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return redirect("/account/manage")
 
 
 @router.get("/account")
@@ -371,6 +421,56 @@ def edit_catalog_node(request: Request, node_id: int, operation: str = Form(...)
         return render(request, "system_catalog.html", 400, account=account, section=CATALOG,
                       rows=rows, tree=catalog_tree(rows), error=str(error))
     return redirect(CATALOG.path)
+
+
+@router.get(ROLES.path)
+def system_roles(request: Request, code: str = "", copy: bool = False, account=Depends(require(ROLES.permission))):
+    with request.app.state.repository.transaction() as db:
+        roles = groups(db)
+        tree = catalog_tree(request.app.state.repository.menu_rows(db))
+    selected = next((role for role in roles if role["code"] == code and code != "super_admin"), None)
+    if copy and selected:
+        selected = {**selected, "code": "", "name": selected["name"] + " Bản sao", "members": []}
+    return render(request, "system_roles.html", section=ROLES, account=account,
+                  roles=roles, tree=tree, selected=selected)
+
+
+@router.post(ROLES.path, dependencies=[Depends(check_csrf)])
+def change_system_roles(request: Request, code: str = Form("", max_length=64),
+                        name: str = Form("", max_length=120), description: str = Form("", max_length=500),
+                        active: bool = Form(False), menus: list[int] = Form(default=[]),
+                        confirm_delete: bool = Form(False), account=Depends(require(ROLES.permission))):
+    try:
+        with request.app.state.repository.transaction() as db:
+            save_group(db, code, name, description, active, menus, confirm_delete)
+            action = "delete" if confirm_delete else "update" if code else "create"
+            request.app.state.audit.record(request.state.request_id, "system", action, account, db=db)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return redirect(ROLES.path)
+
+
+@router.get(ASSIGNMENTS.path)
+def system_assignments(request: Request, account=Depends(require(ASSIGNMENTS.permission))):
+    with request.app.state.repository.transaction() as db:
+        users, roles = accounts(db), groups(db)
+    return render(request, "system_assignments.html", section=ASSIGNMENTS, account=account,
+                  users=users, roles=roles)
+
+
+@router.post(ASSIGNMENTS.path, dependencies=[Depends(check_csrf)])
+def change_assignments(request: Request, users: list[UUID] = Form(default=[]),
+                       groups_selected: list[str] = Form(default=[]), mode: str = Form(...),
+                       confirmed: bool = Form(False), account=Depends(require(ASSIGNMENTS.permission))):
+    if not confirmed:
+        raise HTTPException(400, "Cần xác nhận thay đổi phân quyền.")
+    try:
+        with request.app.state.repository.transaction() as db:
+            assign_groups(db, users, groups_selected, mode)
+            request.app.state.audit.record(request.state.request_id, "system", "update", account, db=db)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return redirect(ASSIGNMENTS.path)
 
 
 @router.get("/pages/{slug}")
