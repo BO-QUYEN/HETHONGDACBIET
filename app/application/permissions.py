@@ -12,12 +12,22 @@ class Section:
 
 DASHBOARD = Section("/", "Tổng quan", "dashboard", "dashboard.read")
 AUDIT = Section("/audit", "Nhật ký sử dụng", "audit", "audit.read")
-ACCOUNT = Section("/account", "Cấu hình tài khoản", "users", "account.manage", "Quản trị hệ thống")
+ACCOUNT = Section("/account", "Tài khoản", "users", "account.manage", "Quản trị hệ thống")
 EOFFICE = Section("/browser/eoffice", "Quản lý văn bản", "audit", "browser.eoffice", "Trình duyệt")
 MAXTOOL = Section("/maxtool", "Max tool", "audit", "")
 MAXTOOL_UPLOAD = "maxtool.upload"
-MENU = (DASHBOARD, AUDIT, ACCOUNT, EOFFICE, MAXTOOL)
+CATALOG = Section("/system/catalog", "Danh mục", "audit", "catalog")
+MENU_ACCESS = {"dashboard.read": "dashboard", "audit.read": "audit",
+               "account.manage": "account", "browser.eoffice": "eoffice",
+               "maxtool": "maxtool", "catalog": "catalog"}
+LEGACY_OPERATIONS = {"audit.export": "audit", MAXTOOL_UPLOAD: "maxtool"}
 
 
 def allowed(account, permission):
-    return bool(account and (not permission or permission in account.permissions))
+    if not account:
+        return False
+    if not permission or "super_admin" in account.roles:
+        return True
+    if permission in LEGACY_OPERATIONS:
+        return permission in account.permissions and LEGACY_OPERATIONS[permission] in account.menu_codes
+    return MENU_ACCESS.get(permission) in account.menu_codes

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="data-card foundation-card">
+  <h2>Thêm chức năng</h2>
+  <form method="post" class="foundation-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Tên chức năng <input class="form-control" name="name" maxlength="120" required></label>
+    <label>Loại <select name="kind"><option value="page">Trang</option><option value="folder">Thư mục</option></select></label>
+    <label>Danh mục cha <select name="parent"><option value="0">Cấp gốc</option>
+      {% for row in rows if row.node_type == "folder" %}<option value="{{ row.id }}">{{ row.name }}</option>{% endfor %}
+    </select></label>
+    <label>Đường dẫn <input class="form-control" name="path" placeholder="/pages/ten-trang"></label>
+    <label>Biểu tượng <select name="icon">
+      <option value="audit">Trang</option><option value="dashboard">Tổng quan</option>
+      <option value="users">Người dùng</option><option value="shield">Quản trị</option>
+    </select></label>
+    <label>Thứ tự <input type="number" name="order" value="0" min="0" max="100000"></label>
+    <label><input type="checkbox" name="active" value="true" checked> Hoạt động</label>
+    <button class="btn-primary">Thêm chức năng</button>
+  </form>
+</section>
+<section class="data-card foundation-card">
+  <h2>Cây chức năng</h2>
+  <ul>
+  {% for item in tree recursive %}
+    <li>
+      {% if item.children %}<details open><summary>{% endif %}
+      <svg class="nav-svg" aria-hidden="true"><use href="#icon-{{ item.icon }}"></use></svg>
+      <strong>{{ item.name }}</strong> · {{ item.code }} · {{ item.sort_order }} ·
+      {{ "Hoạt động" if item.is_active else "Đã tắt" }}{% if item.path %} · <code>{{ item.path }}</code>{% endif %}
+      {% if item.children %}</summary><ul>{{ loop(item.children) }}</ul></details>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endblock %}

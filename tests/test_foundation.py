@@ -24,6 +24,23 @@ def events(database):
         return db.execute("select action, result from admin_core.audit_logs order by id").fetchall()
 
 
+def test_catalog_dynamic_page_persists_and_requires_permission(client, database):
+    assert sign_in(client).status_code == 303
+    assert client.get("/system/catalog").status_code == 200
+    csrf = client.cookies["csrf"]
+    form = {"csrf": csrf, "name": "Trang kiểm thử", "kind": "page", "active": "true"}
+    response = client.post("/system/catalog", data=form, follow_redirects=False)
+    assert response.status_code == 303
+    path = "/pages/trang-kiem-thu"
+    assert "Trang kiểm thử" in client.get(path).text
+    assert path in client.get("/system/catalog").text
+    with psycopg.connect(database[0]) as db:
+        db.execute("delete from admin_core.user_roles")
+    assert client.get(path).status_code == 403
+    with psycopg.connect(database[0]) as db:
+        db.execute("delete from admin_core.menus where path = %s", (path,))
+
+
 def test_maxtool_accepts_published_releases_with_manual_tags():
     release = {"tag_name": "Foxit_PDF_Editor_Pro_2024.1.0.23997", "draft": False, "prerelease": False}
     assert published(release)

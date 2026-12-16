@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
 
@@ -14,3 +14,5 @@ class Account:
     last_login_at: datetime | None
     roles: list[str]
     permissions: list[str]
+    menu_ids: list[int] = field(default_factory=list)
+    menu_codes: list[str] = field(default_factory=list)

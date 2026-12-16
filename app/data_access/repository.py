@@ -8,7 +8,9 @@ ACCOUNT_COLUMNS = """
     u.id, u.username, u.full_name, u.active, u.created_at, u.updated_at, u.last_login_at,
     array(select role_code from admin_core.user_roles where user_id = u.id order by role_code) as roles,
     array(select distinct rp.permission_code from admin_core.user_roles ur
-          join admin_core.role_permissions rp using (role_code) where ur.user_id = u.id) as permissions
+          join admin_core.role_permissions rp using (role_code) where ur.user_id = u.id) as permissions,
+    array(select id from granted where user_id = u.id or code = 'maxtool') as menu_ids,
+    array(select code from granted where user_id = u.id or code = 'maxtool') as menu_codes
 """
 
 
@@ -38,11 +40,27 @@ class Repository:
     def session_account(self, token_hash):
         with self.transaction() as db:
             row = db.execute(f"""
+                with recursive visible as (
+                    select id, code from admin_core.menus where parent_id is null and is_active
+                    union all
+                    select m.id, m.code from admin_core.menus m join visible v on m.parent_id = v.id
+                    where m.is_active
+                ), granted as (
+                    select distinct v.id, v.code, ur.user_id from visible v
+                    left join admin_core.role_menus rm on rm.menu_id = v.id
+                    left join admin_core.user_roles ur using (role_code)
+                )
                 select {ACCOUNT_COLUMNS} from admin_core.sessions s
                 join admin_core.users u on s.user_id = u.id
                 where s.token_hash = %s and s.expires_at > now() and u.active
             """, (token_hash,)).fetchone()
         return Account(**row) if row else None
+
+    def menu_rows(self, db=None):
+        if db is None:
+            with self.transaction() as connection:
+                return self.menu_rows(connection)
+        return db.execute("select * from admin_core.menus order by sort_order, id").fetchall()
 
     def credentials(self, db, username):
         return db.execute("""

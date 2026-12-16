@@ -13,7 +13,8 @@ from app.application.maxtool import (
     UPDATE_PATH, UPLOAD_PATH, MaxToolNotFound, MaxToolUnavailable, delete_tool, get_tool,
     list_tools, open_download, publish_tool, update_tool,
 )
-from app.application.permissions import ACCOUNT, AUDIT, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, MENU, allowed
+from app.application.catalog import catalog_tree, create_node
+from app.application.permissions import ACCOUNT, AUDIT, CATALOG, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, Section, allowed
 from app.application.remote_browser import RemoteBrowserUnavailable, open_eoffice
 from app.core.security import csrf_valid
 
@@ -43,9 +44,14 @@ def session_token(request):
 
 def render(request, template, status=200, **context):
     csrf = csrf_token(request)
+    account = context.get("account")
+    if account:
+        rows = request.app.state.repository.menu_rows()
+        granted = ({row["id"] for row in rows} if "super_admin" in account.roles else set(account.menu_ids))
+        context["menu"] = catalog_tree(rows, granted)
     response = request.app.state.templates.TemplateResponse(
         request=request, name=template, status_code=status,
-        context={"csrf": csrf, "menu": MENU, "allowed": allowed, **context},
+        context={"csrf": csrf, "allowed": allowed, **context},
     )
     if csrf != request.cookies.get(request.app.state.settings.cookie("csrf")):
         set_cookie(request, response, "csrf", csrf)
@@ -228,7 +234,7 @@ def eoffice_session(request: Request, account=Depends(require(EOFFICE.permission
 
 
 @router.get(MAXTOOL.path)
-def maxtool_page(request: Request, page: int = Query(1, ge=1), account=Depends(require())):
+def maxtool_page(request: Request, page: int = Query(1, ge=1), account=Depends(require("maxtool"))):
     token = request.app.state.settings.maxtool_token
     try:
         tools, has_more = list_tools(token, page)
@@ -304,7 +310,7 @@ def maxtool_delete(request: Request, release_id: int, confirm: str = Form(...),
 
 
 @router.get("/maxtool/{release_id}/download/{asset_id}")
-def maxtool_download(request: Request, release_id: int, asset_id: int, account=Depends(require())):
+def maxtool_download(request: Request, release_id: int, asset_id: int, account=Depends(require("maxtool"))):
     resources = ExitStack()
     try:
         download = open_download(request.app.state.settings.maxtool_token, release_id, asset_id, resources)
@@ -322,6 +328,47 @@ def maxtool_download(request: Request, release_id: int, asset_id: int, account=D
     except Exception:
         resources.close()
         raise
+
+
+@router.get(CATALOG.path)
+def system_catalog(request: Request, account=Depends(require(CATALOG.permission))):
+    rows = request.app.state.repository.menu_rows()
+    return render(request, "system_catalog.html", account=account, section=CATALOG,
+                  rows=rows, tree=catalog_tree(rows))
+
+
+@router.post(CATALOG.path, dependencies=[Depends(check_csrf)])
+def add_catalog_node(request: Request, name: str = Form(..., max_length=120),
+                     kind: str = Form(...), parent: int = Form(0, ge=0),
+                     path: str = Form("", max_length=127), icon: str = Form("audit"),
+                     order: int = Form(0, ge=0, le=100000), active: bool = Form(False),
+                     account=Depends(require(CATALOG.permission))):
+    try:
+        with request.app.state.repository.transaction() as db:
+            create_node(db, name, kind, parent, path.strip(), icon, order, active)
+            request.app.state.audit.record(request.state.request_id, "system", "create", account, db=db)
+    except ValueError as error:
+        rows = request.app.state.repository.menu_rows()
+        return render(request, "system_catalog.html", 400, account=account, section=CATALOG,
+                      rows=rows, tree=catalog_tree(rows), error=str(error))
+    return redirect(CATALOG.path)
+
+
+@router.get("/pages/{slug}")
+def catalog_page(request: Request, slug: str, account=Depends(require())):
+    path = f"/pages/{slug}"
+    rows = request.app.state.repository.menu_rows()
+    node = next((row for row in rows if row["path"] == path), None)
+    if not node:
+        raise HTTPException(404)
+    by_id = {row["id"]: row for row in rows}
+    ancestor = node
+    while ancestor and ancestor["is_active"]:
+        ancestor = by_id.get(ancestor["parent_id"])
+    if ancestor or (node["id"] not in account.menu_ids and "super_admin" not in account.roles):
+        raise HTTPException(403, "Bạn không có quyền truy cập.")
+    return render(request, "catalog_page.html", account=account,
+                  section=Section(path, node["name"], node["icon"], node["code"]))
 
 
 @router.get("/health")
