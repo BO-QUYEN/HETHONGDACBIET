@@ -22,7 +22,7 @@ def save_group(db, code, name, description, active, menus, delete):
         db.execute("delete from admin_core.user_roles where role_code=%s", (code,))
         db.execute("delete from admin_core.role_permissions where role_code=%s", (code,))
         db.execute("delete from admin_core.roles where code=%s", (code,))
-        return
+        return code
     if not name.strip():
         raise ValueError("Nhập tên nhóm quyền.")
     if db.execute("select 1 from admin_core.roles where lower(name)=lower(%s) and code<>%s",
@@ -41,6 +41,7 @@ def save_group(db, code, name, description, active, menus, delete):
         select %s,id from admin_core.menus where id=any(%s) and node_type='page'
           and code not in ('catalog','roles','assignments','system_logs')
     """, (code, menus))
+    return code
 
 
 def accounts(db):

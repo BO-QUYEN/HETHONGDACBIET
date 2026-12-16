@@ -1,4 +1,6 @@
 from contextlib import ExitStack
+from hashlib import sha256
+from json import dumps
 from logging import getLogger
 from secrets import token_urlsafe
 from urllib.parse import quote, urlencode
@@ -52,6 +54,7 @@ def render(request, template, status=200, **context):
         rows = request.app.state.repository.menu_rows()
         granted = ({row["id"] for row in rows} if "super_admin" in account.roles else set(account.menu_ids))
         context["menu"] = catalog_tree(rows, granted)
+        context["menu_revision"] = menu_revision(context["menu"])
     response = request.app.state.templates.TemplateResponse(
         request=request, name=template, status_code=status,
         context={"csrf": csrf, "allowed": allowed, **context},
@@ -59,6 +62,10 @@ def render(request, template, status=200, **context):
     if csrf != request.cookies.get(request.app.state.settings.cookie("csrf")):
         set_cookie(request, response, "csrf", csrf)
     return response
+
+
+def menu_revision(tree):
+    return sha256(dumps(tree, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def check_csrf(request: Request, csrf: str = Form(...)):
@@ -91,8 +98,9 @@ def require(permission=None):
 
 @router.get("/login")
 def login_page(request: Request):
-    if current_account(request):
-        return redirect("/")
+    account = current_account(request)
+    if account:
+        return redirect("/" if allowed(account, DASHBOARD.permission) else "/session/home")
     messages = {
         "expired": "Phiên đã hết hạn. Vui lòng đăng nhập.",
         "changed": "Đã đổi mật khẩu. Vui lòng đăng nhập lại.",
@@ -114,7 +122,8 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
         if status == 429:
             response.headers["Retry-After"] = "900"
         return response
-    response = redirect("/")
+    account = request.app.state.auth.account(token)
+    response = redirect("/" if allowed(account, DASHBOARD.permission) else "/session/home")
     set_cookie(request, response, "session", token, 28800)
     set_cookie(request, response, "csrf", token_urlsafe(32))
     return response
@@ -395,8 +404,10 @@ def add_catalog_node(request: Request, name: str = Form(..., max_length=120),
                      account=Depends(require(CATALOG.permission))):
     try:
         with request.app.state.repository.transaction() as db:
-            create_node(db, name, kind, parent, path.strip(), icon, order, active)
-            request.app.state.audit.record(request.state.request_id, "system", "create", account, db=db)
+            node_id = create_node(db, name, kind, parent, path.strip(), icon, order, active)
+            after = catalog_snapshot(request, db, node_id)
+            request.app.state.audit.record(request.state.request_id, "system", "create", account, db=db,
+                                          target=f"menu:{node_id}", after=after)
     except ValueError as error:
         rows = request.app.state.repository.menu_rows()
         return render(request, "system_catalog.html", 400, account=account, section=CATALOG,
@@ -414,13 +425,23 @@ def edit_catalog_node(request: Request, node_id: int, operation: str = Form(...)
         if operation in {"branch", "promote"} and not confirm:
             raise ValueError("Cần xác nhận trước khi xóa.")
         with request.app.state.repository.transaction() as db:
+            db.execute("select pg_advisory_xact_lock(601632)")
+            before = catalog_snapshot(request, db, node_id)
             action = change_node(db, node_id, operation, name, parent, path.strip(), icon, order, active)
-            request.app.state.audit.record(request.state.request_id, "system", action, account, db=db)
+            after = catalog_snapshot(request, db, node_id)
+            request.app.state.audit.record(request.state.request_id, "system", action, account, db=db,
+                                          target=f"menu:{node_id}", before=before, after=after)
     except ValueError as error:
         rows = request.app.state.repository.menu_rows()
         return render(request, "system_catalog.html", 400, account=account, section=CATALOG,
                       rows=rows, tree=catalog_tree(rows), error=str(error))
     return redirect(CATALOG.path)
+
+
+def catalog_snapshot(request, db, node_id):
+    row = next((item for item in request.app.state.repository.menu_rows(db) if item["id"] == node_id), None)
+    keys = ("code", "name", "parent_id", "path", "icon", "node_type", "sort_order", "is_active", "role_codes")
+    return {key: row[key] for key in keys} if row else None
 
 
 @router.post("/system/catalog/move/node", dependencies=[Depends(check_csrf)])
@@ -456,12 +477,21 @@ def change_system_roles(request: Request, code: str = Form("", max_length=64),
                         confirm_delete: bool = Form(False), account=Depends(require(ROLES.permission))):
     try:
         with request.app.state.repository.transaction() as db:
-            save_group(db, code, name, description, active, menus, confirm_delete)
+            db.execute("select pg_advisory_xact_lock(601632)")
+            before = role_snapshot(db, code)
+            saved_code = save_group(db, code, name, description, active, menus, confirm_delete)
+            after = role_snapshot(db, saved_code)
             action = "delete" if confirm_delete else "update" if code else "create"
-            request.app.state.audit.record(request.state.request_id, "system", action, account, db=db)
+            request.app.state.audit.record(request.state.request_id, "system", action, account, db=db,
+                                          target=f"role:{saved_code}", before=before, after=after)
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
     return redirect(ROLES.path)
+
+
+def role_snapshot(db, code):
+    row = next((role for role in groups(db) if role["code"] == code), None)
+    return {key: row[key] for key in ("name", "is_active", "menus", "members")} if row else None
 
 
 @router.get(ASSIGNMENTS.path)
@@ -480,8 +510,12 @@ def change_assignments(request: Request, users: list[UUID] = Form(default=[]),
         raise HTTPException(400, "Cần xác nhận thay đổi phân quyền.")
     try:
         with request.app.state.repository.transaction() as db:
+            db.execute("select pg_advisory_xact_lock(601632)")
+            before = {str(row["id"]): row["groups"] for row in accounts(db) if row["id"] in users}
             assign_groups(db, users, groups_selected, mode)
-            request.app.state.audit.record(request.state.request_id, "system", "update", account, db=db)
+            after = {str(row["id"]): row["groups"] for row in accounts(db) if row["id"] in users}
+            request.app.state.audit.record(request.state.request_id, "system", "update", account, db=db,
+                                          target=f"user_roles:{mode}", before=before, after=after)
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
     return redirect(ASSIGNMENTS.path)
@@ -502,6 +536,33 @@ def catalog_page(request: Request, slug: str, account=Depends(require())):
         raise HTTPException(403, "Bạn không có quyền truy cập.")
     return render(request, "catalog_page.html", account=account,
                   section=Section(path, node["name"], node["icon"], node["code"]))
+
+
+@router.get("/session/home")
+def session_home(request: Request, account=Depends(require())):
+    notice = ("Quyền truy cập của bạn đã thay đổi." if request.query_params.get("notice") == "revoked" else None)
+    return render(request, "catalog_page.html", account=account, notice=notice,
+                  section=Section("/session/home", "Trang điều hướng", "dashboard", ""))
+
+
+@router.get("/session/menu-revision")
+def session_menu_revision(request: Request, path: str = Query("", max_length=300)):
+    account = current_account(request)
+    if not account:
+        raise HTTPException(401, "Phiên không còn hiệu lực.")
+    rows = request.app.state.repository.menu_rows()
+    granted = ({row["id"] for row in rows} if "super_admin" in account.roles else set(account.menu_ids))
+    tree = catalog_tree(rows, granted)
+    pending = list(tree)
+    if path != "/session/home":
+        while pending:
+            node = pending.pop()
+            if node["link"] and node["path"] == path:
+                break
+            pending.extend(node["children"])
+        else:
+            raise HTTPException(403, "Quyền truy cập đã thay đổi.")
+    return {"revision": menu_revision(tree)}
 
 
 @router.get("/health")
