@@ -7,8 +7,8 @@
       {% for role in roles %}<option value="{{ role.code }}"{% if role.code == role_filter %} selected{% endif %}>{{ role.name }}</option>{% endfor %}
     </select></label>
     <label>Trạng thái <select name="status"><option value="">Tất cả</option>
-      <option value="active"{% if status == 'active' %} selected{% endif %}>Hoạt động</option>
-      <option value="inactive"{% if status == 'inactive' %} selected{% endif %}>Đã khóa</option>
+      <option value="active"{% if status_filter == 'active' %} selected{% endif %}>Hoạt động</option>
+      <option value="inactive"{% if status_filter == 'inactive' %} selected{% endif %}>Đã khóa</option>
     </select></label>
     <button class="btn-secondary">Lọc</button>
   </form>

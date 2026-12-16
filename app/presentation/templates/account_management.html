@@ -15,8 +15,8 @@
   <form method="get" class="foundation-actions">
     <label>Tìm kiếm <input type="search" name="q" value="{{ query }}" maxlength="120"></label>
     <label>Trạng thái <select name="status">
-      <option value="">Tất cả</option><option value="active"{% if status == 'active' %} selected{% endif %}>Hoạt động</option>
-      <option value="locked"{% if status == 'locked' %} selected{% endif %}>Đã khóa</option>
+      <option value="">Tất cả</option><option value="active"{% if status_filter == 'active' %} selected{% endif %}>Hoạt động</option>
+      <option value="locked"{% if status_filter == 'locked' %} selected{% endif %}>Đã khóa</option>
     </select></label>
     <button class="btn-secondary">Lọc</button>
   </form>

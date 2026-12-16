@@ -220,7 +220,7 @@ def account_management(request: Request, q: str = "", status: str = "",
     users = [user for user in users if query in (user["username"] + " " + user["full_name"]).casefold()
              and (status not in {"active", "locked"} or user["active"] == (status == "active"))]
     return render(request, "account_management.html", section=ACCOUNT, account=account,
-                  users=users, query=q[:120], status=status)
+                  users=users, query=q[:120], status_filter=status)
 
 
 @router.post("/account/manage", dependencies=[Depends(check_csrf)])
@@ -475,7 +475,7 @@ def system_roles(request: Request, code: str = "", copy: bool = False,
     offset = (page - 1) * 25
     return render(request, "system_roles.html", section=ROLES, account=account,
                   roles=matched[offset:offset + 25], tree=tree, selected=selected,
-                  q=q, status=status, page=page, has_more=len(matched) > offset + 25)
+                  q=q, status_filter=status, page=page, has_more=len(matched) > offset + 25)
 
 
 @router.post(ROLES.path, dependencies=[Depends(check_csrf)])
@@ -524,7 +524,7 @@ def system_assignments(request: Request, q: str = Query("", max_length=120), sta
             assigned = {row["id"] for row in rows}
         preview = catalog_tree(rows, assigned if selected["active"] else set())
     return render(request, "system_assignments.html", section=ASSIGNMENTS, account=account,
-                  users=matched, roles=roles, selected=selected, preview=preview, q=q, status=status, role_filter=role)
+                  users=matched, roles=roles, selected=selected, preview=preview, q=q, status_filter=status, role_filter=role)
 
 
 @router.post(ASSIGNMENTS.path, dependencies=[Depends(check_csrf)])
