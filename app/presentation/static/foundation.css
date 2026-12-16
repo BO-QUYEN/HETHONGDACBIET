@@ -188,7 +188,7 @@
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
-.vnpt-dark {
+html:has(> body.vnpt-dark), .vnpt-dark {
   color-scheme: dark;
   --navy-base: #080f1f;
   --navy-panel: #101c31;
@@ -197,6 +197,11 @@
   --text-primary: #edf4ff;
   --text-secondary: #b2c5e1;
   --primary: #8bc7ff;
+  --background: var(--navy-base);
+  --surface: var(--navy-panel);
+  --surface-secondary: var(--navy-raised);
+  --text-muted: var(--text-secondary);
+  --border: var(--navy-line);
   --foundation-primary: #8bc7ff;
   background: var(--navy-base) !important;
   color: var(--text-primary) !important;
@@ -216,6 +221,11 @@
   color: var(--text-primary) !important;
   border-color: var(--navy-line) !important;
 }
+.vnpt-dark .user-avatar { background: #25456d !important; color: #e5f3ff !important; }
+.vnpt-dark .dropdown-action.danger { color: #ffd1d8 !important; background: #482436 !important; }
+.vnpt-dark a:not([class]), .vnpt-dark .system-admin summary { color: #a7d5ff; }
+.vnpt-dark .system-admin :is(code, legend, .catalog-drop) { color: var(--text-primary); }
+.vnpt-dark .page-header .eyebrow { color: var(--text-secondary) !important; }
 .vnpt-dark :is(.nav-item:hover, .nav-item.active, .nav-group summary:hover, .foundation-user summary:hover,
                .foundation-user[open] summary, .system-admin button[type="button"]) {
   background: var(--navy-raised) !important;

@@ -4,6 +4,44 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 
+def assert_text_contrast(page, route):
+    failures = page.evaluate(r"""() => {
+      const channels = value => value.match(/[\d.]+/g).map(Number);
+      const luminance = rgb => rgb.slice(0, 3).map(v => {
+        v /= 255;
+        return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+      }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+      const blend = (front, behind) => {
+        const alpha = front[3] ?? 1;
+        return behind.map((value, i) => alpha * front[i] + (1 - alpha) * value);
+      };
+      const root = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const failures = [];
+      for (let node = root.nextNode(); node; node = root.nextNode()) {
+        const text = node.textContent.trim();
+        const element = node.parentElement;
+        if (!text || element.closest('script, style, svg, .sr-only, select')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if (!range.getClientRects().length) continue;
+        const style = getComputedStyle(element);
+        if (style.visibility !== 'visible') continue;
+        let background = [8, 15, 31];
+        const layers = [];
+        for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+          layers.push(channels(getComputedStyle(ancestor).backgroundColor));
+        }
+        for (const layer of layers.reverse()) background = blend(layer, background);
+        const foreground = blend(channels(style.color), background);
+        const levels = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+        const ratio = (levels[0] + .05) / (levels[1] + .05);
+        if (ratio < 4.5) failures.push([text.slice(0, 65), ratio.toFixed(2), style.color, background]);
+      }
+      return failures;
+    }""")
+    assert not failures, (route, failures)
+
+
 @pytest.mark.parametrize("engine,widths", [
     ("chromium", [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]),
     ("webkit", [390, 768]),
@@ -22,6 +60,7 @@ def test_responsive_navigation(server, engine, widths):
             page.set_viewport_size({"width": width, "height": 900})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), ("/login", width)
             if width in (390, 768, 1440):
+                assert_text_contrast(page, "/login")
                 page.screenshot(path=screenshots / f"{engine}-{width}-login.png")
         page.get_by_label("Tên đăng nhập").fill("admin")
         page.locator("#login-password").fill("admin")
@@ -53,6 +92,7 @@ def test_responsive_navigation(server, engine, widths):
                         assert nav.is_visible()
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     if viewport_width in (390, 768, 1440):
+                        assert_text_contrast(page, route)
                         suffix = route.strip("/").replace("/", "-") or "dashboard"
                         page.screenshot(path=screenshots / f"{engine}-{viewport_width}-{suffix}.png")
                 if viewport_width < 1024:
