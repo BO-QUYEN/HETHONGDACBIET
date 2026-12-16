@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% block actions %}{% if allowed(account, "account.admin") %}<a class="btn-primary" href="/account/manage">Quản lý tài khoản</a>{% endif %}{% endblock %}
 {% block content %}
 <section class="data-card foundation-card">
   <h2>Thông tin tài khoản</h2>

@@ -17,9 +17,14 @@ EVENTS = {
     "create": "Thêm dữ liệu", "update": "Cập nhật dữ liệu", "delete": "Xóa dữ liệu",
     "database_error": "Lỗi cơ sở dữ liệu", "system_error": "Lỗi hệ thống",
     "rate_limit": "Giới hạn đăng nhập", "export": "Xuất nhật ký", "download": "Tải tệp",
+    "account_lock": "Khóa tài khoản", "account_unlock": "Mở khóa tài khoản",
+    "session_revoke": "Buộc đăng xuất", "password_reset": "Đặt lại mật khẩu",
+    "menu_move": "Di chuyển chức năng", "role_copy": "Nhân bản nhóm quyền",
+    "role_assign": "Gán nhóm quyền", "role_revoke": "Thu hồi nhóm quyền",
+    "role_replace": "Thay thế nhóm quyền",
 }
 MODULES = {"auth": "Đăng nhập", "dashboard": "Tổng quan", "audit": "Nhật ký sử dụng",
-           "account": "Cấu hình tài khoản", "system": "Hệ thống", "browser": "Trình duyệt",
+           "account": "Tài khoản", "system": "Hệ thống", "browser": "Trình duyệt",
            "maxtool": "Max tool"}
 RESULTS = {"success": "Thành công", "failure": "Thất bại"}
 SEVERITIES = {"info": "Thông tin", "warning": "Cảnh báo", "error": "Lỗi"}
@@ -60,10 +65,11 @@ class AuditLogService:
         self.repository = repository
 
     def record(self, request_id, module, action, account=None, *, db=None,
-               result="success", severity="info"):
+               result="success", severity="info", target=None, before=None, after=None):
         actor_id = account.id if account else None
         username = account.username if account else None
-        values = (actor_id, username, module, action, EVENTS[action], result, severity, request_id)
+        values = (actor_id, username, module, action, EVENTS[action], result, severity, request_id,
+                  target, before, after)
         if db is not None:
             self.repository.audit(db, *values)
             return True

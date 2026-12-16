@@ -1,7 +1,10 @@
 from contextlib import ExitStack
+from hashlib import sha256
+from json import dumps
 from logging import getLogger
 from secrets import token_urlsafe
 from urllib.parse import quote, urlencode
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
@@ -13,7 +16,10 @@ from app.application.maxtool import (
     UPDATE_PATH, UPLOAD_PATH, MaxToolNotFound, MaxToolUnavailable, delete_tool, get_tool,
     list_tools, open_download, publish_tool, update_tool,
 )
-from app.application.permissions import ACCOUNT, AUDIT, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, MENU, allowed
+from app.application.catalog import catalog_tree, change_node, create_node, move_node
+from app.application.groups import accounts, assign_groups, groups, save_group
+from app.application.user_admin import change_user
+from app.application.permissions import ACCOUNT, ASSIGNMENTS, AUDIT, CATALOG, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, ROLES, SYSTEM_LOGS, Section, allowed
 from app.application.remote_browser import RemoteBrowserUnavailable, open_eoffice
 from app.core.security import csrf_valid
 
@@ -43,13 +49,23 @@ def session_token(request):
 
 def render(request, template, status=200, **context):
     csrf = csrf_token(request)
+    account = context.get("account")
+    if account:
+        rows = request.app.state.repository.menu_rows()
+        granted = ({row["id"] for row in rows} if "super_admin" in account.roles else set(account.menu_ids))
+        context["menu"] = catalog_tree(rows, granted)
+        context["menu_revision"] = menu_revision(context["menu"])
     response = request.app.state.templates.TemplateResponse(
         request=request, name=template, status_code=status,
-        context={"csrf": csrf, "menu": MENU, "allowed": allowed, **context},
+        context={"csrf": csrf, "allowed": allowed, **context},
     )
     if csrf != request.cookies.get(request.app.state.settings.cookie("csrf")):
         set_cookie(request, response, "csrf", csrf)
     return response
+
+
+def menu_revision(tree):
+    return sha256(dumps(tree, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def check_csrf(request: Request, csrf: str = Form(...)):
@@ -82,8 +98,9 @@ def require(permission=None):
 
 @router.get("/login")
 def login_page(request: Request):
-    if current_account(request):
-        return redirect("/")
+    account = current_account(request)
+    if account:
+        return redirect("/" if allowed(account, DASHBOARD.permission) else "/session/home")
     messages = {
         "expired": "Phiên đã hết hạn. Vui lòng đăng nhập.",
         "changed": "Đã đổi mật khẩu. Vui lòng đăng nhập lại.",
@@ -105,7 +122,8 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
         if status == 429:
             response.headers["Retry-After"] = "900"
         return response
-    response = redirect("/")
+    account = request.app.state.auth.account(token)
+    response = redirect("/" if allowed(account, DASHBOARD.permission) else "/session/home")
     set_cookie(request, response, "session", token, 28800)
     set_cookie(request, response, "csrf", token_urlsafe(32))
     return response
@@ -139,6 +157,15 @@ def filter_context(request):
 
 @router.get("/audit")
 def audit_list(request: Request, page: int = 1, account=Depends(require(AUDIT.permission))):
+    return audit_view(request, page, account, AUDIT)
+
+
+@router.get(SYSTEM_LOGS.path)
+def system_logs(request: Request, page: int = 1, account=Depends(require(SYSTEM_LOGS.permission))):
+    return audit_view(request, page, account, SYSTEM_LOGS)
+
+
+def audit_view(request, page, account, section):
     if not 1 <= page <= 5000:
         raise HTTPException(400, "Số trang không hợp lệ.")
     filters, selected = filter_context(request)
@@ -146,7 +173,7 @@ def audit_list(request: Request, page: int = 1, account=Depends(require(AUDIT.pe
         request.app.state.audit.record(request.state.request_id, "audit", "access", account)
     rows, has_more = request.app.state.audit.page(filters, page)
     return render(
-        request, "audit.html", section=AUDIT, account=account, rows=rows, page=page,
+        request, "audit.html", section=section, account=account, rows=rows, page=page,
         previous=urlencode({**selected, "page": page - 1}) if page > 1 else "",
         next_page=urlencode({**selected, "page": page + 1}) if has_more and page < 5000 else "",
         query=urlencode(selected), selected=selected, filter_choices=FILTER_CHOICES,
@@ -167,12 +194,50 @@ def audit_export(request: Request, account=Depends(require("audit.export"))):
 
 @router.get("/audit/{event_id}")
 def audit_detail(request: Request, event_id: int, account=Depends(require(AUDIT.permission))):
+    return audit_event_view(request, event_id, account, AUDIT)
+
+
+@router.get("/system/logs/{event_id}")
+def system_log_detail(request: Request, event_id: int, account=Depends(require(SYSTEM_LOGS.permission))):
+    return audit_event_view(request, event_id, account, SYSTEM_LOGS)
+
+
+def audit_event_view(request, event_id, account, section):
     if not 1 <= event_id <= 9223372036854775807:
         raise HTTPException(404, "Không tìm thấy bản ghi.")
     row = request.app.state.audit.detail(event_id)
     if row is None:
         raise HTTPException(404, "Không tìm thấy bản ghi.")
-    return render(request, "audit_detail.html", section=AUDIT, account=account, row=row)
+    return render(request, "audit_detail.html", section=section, account=account, row=row)
+
+
+@router.get("/account/manage")
+def account_management(request: Request, q: str = "", status: str = "",
+                       account=Depends(require("account.admin"))):
+    with request.app.state.repository.transaction() as db:
+        users = accounts(db)
+    query = q.strip().casefold()[:120]
+    users = [user for user in users if query in (user["username"] + " " + user["full_name"]).casefold()
+             and (status not in {"active", "locked"} or user["active"] == (status == "active"))]
+    return render(request, "account_management.html", section=ACCOUNT, account=account,
+                  users=users, query=q[:120], status_filter=status)
+
+
+@router.post("/account/manage", dependencies=[Depends(check_csrf)])
+def manage_user(request: Request, operation: str = Form(...), user_id: UUID | None = Form(None),
+                username: str = Form("", max_length=64), name: str = Form("", max_length=120),
+                password: str = Form("", max_length=128), confirmed: bool = Form(False),
+                account=Depends(require("account.admin"))):
+    try:
+        if operation in {"delete", "lock", "reset", "revoke"} and not confirmed:
+            raise ValueError("Cần xác nhận thao tác.")
+        with request.app.state.repository.transaction() as db:
+            action, target, before, after = change_user(db, user_id, operation, username, name, password)
+            request.app.state.audit.record(request.state.request_id, "account", action, account, db=db,
+                                          target=target, before=before, after=after)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return redirect("/account/manage")
 
 
 @router.get("/account")
@@ -228,7 +293,7 @@ def eoffice_session(request: Request, account=Depends(require(EOFFICE.permission
 
 
 @router.get(MAXTOOL.path)
-def maxtool_page(request: Request, page: int = Query(1, ge=1), account=Depends(require())):
+def maxtool_page(request: Request, page: int = Query(1, ge=1), account=Depends(require("maxtool"))):
     token = request.app.state.settings.maxtool_token
     try:
         tools, has_more = list_tools(token, page)
@@ -304,7 +369,7 @@ def maxtool_delete(request: Request, release_id: int, confirm: str = Form(...),
 
 
 @router.get("/maxtool/{release_id}/download/{asset_id}")
-def maxtool_download(request: Request, release_id: int, asset_id: int, account=Depends(require())):
+def maxtool_download(request: Request, release_id: int, asset_id: int, account=Depends(require("maxtool"))):
     resources = ExitStack()
     try:
         download = open_download(request.app.state.settings.maxtool_token, release_id, asset_id, resources)
@@ -322,6 +387,208 @@ def maxtool_download(request: Request, release_id: int, asset_id: int, account=D
     except Exception:
         resources.close()
         raise
+
+
+@router.get(CATALOG.path)
+def system_catalog(request: Request, account=Depends(require(CATALOG.permission))):
+    rows = request.app.state.repository.menu_rows()
+    return render(request, "system_catalog.html", account=account, section=CATALOG,
+                  rows=rows, tree=catalog_tree(rows))
+
+
+@router.post(CATALOG.path, dependencies=[Depends(check_csrf)])
+def add_catalog_node(request: Request, name: str = Form(..., max_length=120),
+                     kind: str = Form(...), parent: int = Form(0, ge=0),
+                     path: str = Form("", max_length=127), icon: str = Form("audit"),
+                     order: int = Form(0, ge=0, le=100000), active: bool = Form(False),
+                     account=Depends(require(CATALOG.permission))):
+    try:
+        with request.app.state.repository.transaction() as db:
+            node_id = create_node(db, name, kind, parent, path.strip(), icon, order, active)
+            after = catalog_snapshot(request, db, node_id)
+            request.app.state.audit.record(request.state.request_id, "system", "create", account, db=db,
+                                          target=f"menu:{node_id}", after=after)
+    except ValueError as error:
+        rows = request.app.state.repository.menu_rows()
+        return render(request, "system_catalog.html", 400, account=account, section=CATALOG,
+                      rows=rows, tree=catalog_tree(rows), error=str(error))
+    return redirect(CATALOG.path)
+
+
+@router.post("/system/catalog/{node_id}", dependencies=[Depends(check_csrf)])
+def edit_catalog_node(request: Request, node_id: int, operation: str = Form(...),
+                      name: str = Form("", max_length=120), parent: int = Form(0, ge=0),
+                      path: str = Form("", max_length=127), icon: str = Form("audit"),
+                      order: int = Form(0, ge=0, le=100000), active: bool = Form(False),
+                      confirm: bool = Form(False), account=Depends(require(CATALOG.permission))):
+    try:
+        if operation in {"branch", "promote"} and not confirm:
+            raise ValueError("Cần xác nhận trước khi xóa.")
+        with request.app.state.repository.transaction() as db:
+            db.execute("select pg_advisory_xact_lock(601632)")
+            before = catalog_snapshot(request, db, node_id)
+            action = change_node(db, node_id, operation, name, parent, path.strip(), icon, order, active)
+            after = catalog_snapshot(request, db, node_id)
+            request.app.state.audit.record(request.state.request_id, "system", action, account, db=db,
+                                          target=f"menu:{node_id}", before=before, after=after)
+    except ValueError as error:
+        rows = request.app.state.repository.menu_rows()
+        return render(request, "system_catalog.html", 400, account=account, section=CATALOG,
+                      rows=rows, tree=catalog_tree(rows), error=str(error))
+    return redirect(CATALOG.path)
+
+
+def catalog_snapshot(request, db, node_id):
+    row = next((item for item in request.app.state.repository.menu_rows(db) if item["id"] == node_id), None)
+    keys = ("code", "name", "parent_id", "path", "icon", "node_type", "sort_order", "is_active", "role_codes")
+    return {key: row[key] for key in keys} if row else None
+
+
+@router.post("/system/catalog/move/node", dependencies=[Depends(check_csrf)])
+def move_catalog_node(request: Request, node: int = Form(..., gt=0),
+                      destination: int = Form(0, ge=0), placement: str = Form(...),
+                      account=Depends(require(CATALOG.permission))):
+    try:
+        with request.app.state.repository.transaction() as db:
+            before, after = move_node(db, node, destination, placement)
+            request.app.state.audit.record(request.state.request_id, "system", "menu_move", account, db=db,
+                                          target=f"menu:{node}", before=before, after=after)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return redirect(CATALOG.path)
+
+
+@router.get(ROLES.path)
+def system_roles(request: Request, code: str = "", copy: bool = False,
+                 q: str = Query("", max_length=120), status: str = "",
+                 page: int = Query(1, ge=1, le=5000), account=Depends(require(ROLES.permission))):
+    with request.app.state.repository.transaction() as db:
+        roles = groups(db)
+        tree = catalog_tree(request.app.state.repository.menu_rows(db))
+    selected = next((role for role in roles if role["code"] == code and code != "super_admin"), None)
+    if copy and selected:
+        selected = {**selected, "source_code": selected["code"], "code": "",
+                    "name": selected["name"] + " Bản sao", "members": []}
+    matched = [role for role in roles if q.casefold() in
+               f"{role['code']} {role['name']} {role['description']}".casefold()
+               and (status not in {"active", "inactive"} or role["is_active"] == (status == "active"))]
+    offset = (page - 1) * 25
+    return render(request, "system_roles.html", section=ROLES, account=account,
+                  roles=matched[offset:offset + 25], tree=tree, selected=selected,
+                  q=q, status_filter=status, page=page, has_more=len(matched) > offset + 25)
+
+
+@router.post(ROLES.path, dependencies=[Depends(check_csrf)])
+def change_system_roles(request: Request, code: str = Form("", max_length=64),
+                        name: str = Form("", max_length=120), description: str = Form("", max_length=500),
+                        source_code: str = Form("", max_length=64),
+                        active: bool = Form(False), menus: list[int] = Form(default=[]),
+                        confirm_delete: bool = Form(False), account=Depends(require(ROLES.permission))):
+    try:
+        with request.app.state.repository.transaction() as db:
+            db.execute("select pg_advisory_xact_lock(601632)")
+            before = role_snapshot(db, code)
+            if source_code and (code or confirm_delete or source_code == "super_admin" or not role_snapshot(db, source_code)):
+                raise ValueError("Nhóm quyền nguồn không hợp lệ.")
+            saved_code = save_group(db, code, name, description, active, menus, confirm_delete)
+            after = role_snapshot(db, saved_code)
+            action = "role_copy" if source_code else "delete" if confirm_delete else "update" if code else "create"
+            request.app.state.audit.record(request.state.request_id, "system", action, account, db=db,
+                                          target=f"role:{saved_code}", before=before, after=after)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return redirect(ROLES.path)
+
+
+def role_snapshot(db, code):
+    row = next((role for role in groups(db) if role["code"] == code), None)
+    return {key: row[key] for key in ("name", "is_active", "menus", "members")} if row else None
+
+
+@router.get(ASSIGNMENTS.path)
+def system_assignments(request: Request, q: str = Query("", max_length=120), status: str = "",
+                       role: str = "", user: UUID | None = None,
+                       account=Depends(require(ASSIGNMENTS.permission))):
+    with request.app.state.repository.transaction() as db:
+        users, roles = accounts(db), groups(db)
+        rows = request.app.state.repository.menu_rows(db)
+    selected = next((item for item in users if item["id"] == user), None)
+    matched = [item for item in users if q.casefold() in f"{item['username']} {item['full_name']}".casefold()
+               and (not role or role in item["groups"])
+               and (status not in {"active", "inactive"} or item["active"] == (status == "active"))]
+    preview = []
+    if selected:
+        assigned = {menu for group in roles if group["is_active"] and group["code"] in selected["groups"]
+                    for menu in group["menus"]}
+        if "super_admin" in selected["groups"]:
+            assigned = {row["id"] for row in rows}
+        preview = catalog_tree(rows, assigned if selected["active"] else set())
+    return render(request, "system_assignments.html", section=ASSIGNMENTS, account=account,
+                  users=matched, roles=roles, selected=selected, preview=preview, q=q, status_filter=status, role_filter=role)
+
+
+@router.post(ASSIGNMENTS.path, dependencies=[Depends(check_csrf)])
+def change_assignments(request: Request, users: list[UUID] = Form(default=[]),
+                       groups_selected: list[str] = Form(default=[]), mode: str = Form(...),
+                       confirmed: bool = Form(False), account=Depends(require(ASSIGNMENTS.permission))):
+    if not confirmed:
+        raise HTTPException(400, "Cần xác nhận thay đổi phân quyền.")
+    try:
+        with request.app.state.repository.transaction() as db:
+            db.execute("select pg_advisory_xact_lock(601632)")
+            before = {str(row["id"]): row["groups"] for row in accounts(db) if row["id"] in users}
+            assign_groups(db, users, groups_selected, mode)
+            after = {str(row["id"]): row["groups"] for row in accounts(db) if row["id"] in users}
+            action = {"add": "role_assign", "remove": "role_revoke", "replace": "role_replace"}[mode]
+            request.app.state.audit.record(request.state.request_id, "system", action, account, db=db,
+                                          target=f"user_roles:{mode}", before=before, after=after)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return redirect(ASSIGNMENTS.path)
+
+
+@router.get("/pages/{slug}")
+def catalog_page(request: Request, slug: str, account=Depends(require())):
+    path = f"/pages/{slug}"
+    rows = request.app.state.repository.menu_rows()
+    node = next((row for row in rows if row["path"] == path), None)
+    if not node:
+        raise HTTPException(404)
+    by_id = {row["id"]: row for row in rows}
+    ancestor = node
+    while ancestor and ancestor["is_active"]:
+        ancestor = by_id.get(ancestor["parent_id"])
+    if ancestor or (node["id"] not in account.menu_ids and "super_admin" not in account.roles):
+        raise HTTPException(403, "Bạn không có quyền truy cập.")
+    return render(request, "catalog_page.html", account=account,
+                  section=Section(path, node["name"], node["icon"], node["code"]))
+
+
+@router.get("/session/home")
+def session_home(request: Request, account=Depends(require())):
+    notice = ("Quyền truy cập của bạn đã thay đổi." if request.query_params.get("notice") == "revoked" else None)
+    return render(request, "catalog_page.html", account=account, notice=notice,
+                  section=Section("/session/home", "Trang điều hướng", "dashboard", ""))
+
+
+@router.get("/session/menu-revision")
+def session_menu_revision(request: Request, path: str = Query("", max_length=300)):
+    account = current_account(request)
+    if not account:
+        raise HTTPException(401, "Phiên không còn hiệu lực.")
+    rows = request.app.state.repository.menu_rows()
+    granted = ({row["id"] for row in rows} if "super_admin" in account.roles else set(account.menu_ids))
+    tree = catalog_tree(rows, granted)
+    pending = list(tree)
+    if path != "/session/home":
+        while pending:
+            node = pending.pop()
+            if node["link"] and node["path"] == path:
+                break
+            pending.extend(node["children"])
+        else:
+            raise HTTPException(403, "Quyền truy cập đã thay đổi.")
+    return {"revision": menu_revision(tree)}
 
 
 @router.get("/health")

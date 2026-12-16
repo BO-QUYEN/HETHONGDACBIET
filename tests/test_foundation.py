@@ -24,6 +24,100 @@ def events(database):
         return db.execute("select action, result from admin_core.audit_logs order by id").fetchall()
 
 
+def test_catalog_dynamic_page_persists_and_requires_permission(client, database):
+    assert sign_in(client).status_code == 303
+    assert client.get("/system/catalog").status_code == 200
+    csrf = client.cookies["csrf"]
+    form = {"csrf": csrf, "name": "Trang kiểm thử", "kind": "page", "active": "true"}
+    response = client.post("/system/catalog", data=form, follow_redirects=False)
+    assert response.status_code == 303
+    path = "/pages/trang-kiem-thu"
+    assert "Trang kiểm thử" in client.get(path).text
+    assert path in client.get("/system/catalog").text
+    with psycopg.connect(database[0]) as db:
+        db.execute("delete from admin_core.user_roles")
+    assert client.get(path).status_code == 403
+    with psycopg.connect(database[0]) as db:
+        db.execute("delete from admin_core.menus where path = %s", (path,))
+
+
+def test_group_assignment_changes_dynamic_url_access_for_existing_session(client, database):
+    assert sign_in(client).status_code == 303
+    csrf = client.cookies["csrf"]
+    assert client.post("/account/manage", data={
+        "csrf": csrf, "operation": "create", "username": "catalog_test",
+        "name": "Tài khoản kiểm thử", "password": "Valid-test-pass-2026",
+    }, follow_redirects=False).status_code == 303
+    assert client.post("/system/catalog", data={
+        "csrf": csrf, "name": "Phân quyền kiểm thử", "kind": "page", "active": "true",
+    }, follow_redirects=False).status_code == 303
+    path = "/pages/phan-quyen-kiem-thu"
+    with psycopg.connect(database[0]) as db:
+        user_id = db.execute("select id from admin_core.users where username='catalog_test'").fetchone()[0]
+        menu_id = db.execute("select id from admin_core.menus where path=%s", (path,)).fetchone()[0]
+    assert client.post("/system/roles", data={
+        "csrf": csrf, "name": "Nhóm kiểm thử", "active": "true", "menus": menu_id,
+    }, follow_redirects=False).status_code == 303
+    with psycopg.connect(database[0]) as db:
+        code = db.execute("select code from admin_core.roles where name='Nhóm kiểm thử'").fetchone()[0]
+    reader = TestClient(client.app)
+    reader.get("/login")
+    assert reader.post("/login", data={
+        "csrf": reader.cookies["csrf"], "username": "catalog_test", "password": "Valid-test-pass-2026",
+    }, follow_redirects=False).status_code == 303
+    assert reader.get(path).status_code == 403
+    assert reader.get("/system/roles").status_code == 403
+    fields = {"csrf": csrf, "users": str(user_id), "groups_selected": code, "confirmed": "true"}
+    assert client.post("/system/assignments", data={**fields, "mode": "add"}, follow_redirects=False).status_code == 303
+    assert reader.get(path).status_code == 200
+    assert path in reader.get("/session/home").text
+    assert client.post(f"/system/catalog/{menu_id}", data={
+        "csrf": csrf, "operation": "save", "name": "Đã đổi tên", "path": path, "active": "true",
+    }, follow_redirects=False).status_code == 303
+    assert "Đã đổi tên" in reader.get(path).text
+    assert client.post("/system/catalog", data={
+        "csrf": csrf, "name": "Trang mới không mặc định", "kind": "page", "active": "true",
+    }, follow_redirects=False).status_code == 303
+    assert reader.get("/pages/trang-moi-khong-mac-dinh").status_code == 403
+    assert "Nhóm kiểm thử Bản sao" in client.get(f"/system/roles?code={code}&copy=true").text
+    assert client.post("/system/roles", data={
+        "csrf": csrf, "name": "Nhóm kiểm thử Bản sao", "active": "true", "menus": menu_id, "source_code": code,
+    }, follow_redirects=False).status_code == 303
+    with psycopg.connect(database[0]) as db:
+        copy_code = db.execute("select code from admin_core.roles where name='Nhóm kiểm thử Bản sao'").fetchone()[0]
+        assert db.execute("select count(*) from admin_core.user_roles where role_code=%s", (copy_code,)).fetchone()[0] == 0
+    assert client.post("/system/assignments", data={
+        **fields, "groups_selected": copy_code, "mode": "add",
+    }, follow_redirects=False).status_code == 303
+    assert client.post("/system/catalog/move/node", data={
+        "csrf": csrf, "node": menu_id, "placement": "root",
+    }, follow_redirects=False).status_code == 303
+    assert reader.get(path).status_code == 200
+    assert client.post("/system/assignments", data={**fields, "mode": "remove"}, follow_redirects=False).status_code == 303
+    assert reader.get(path).status_code == 200
+    assert client.post("/system/assignments", data={
+        **fields, "groups_selected": copy_code, "mode": "remove",
+    }, follow_redirects=False).status_code == 303
+    assert reader.get(path).status_code == 403
+    assert reader.get("/session/menu-revision", params={"path": path}).status_code == 403
+    assert client.post("/system/roles", data={
+        "csrf": csrf, "code": code, "confirm_delete": "true",
+    }, follow_redirects=False).status_code == 303
+    assert client.post(f"/system/catalog/{menu_id}", data={
+        "csrf": csrf, "operation": "branch", "confirm": "true",
+    }, follow_redirects=False).status_code == 303
+    assert reader.get(path).status_code == 404
+    assert client.get("/system/logs").status_code == 200
+    with psycopg.connect(database[0]) as db:
+        assert not db.execute("select 1 from admin_core.role_menus where menu_id=%s", (menu_id,)).fetchone()
+        assert db.execute("select 1 from admin_core.audit_logs where target='user_roles:remove'").fetchone()
+        assert db.execute("select 1 from admin_core.audit_logs where action='role_copy'").fetchone()
+        db.execute("delete from admin_core.roles where code=%s", (copy_code,))
+        db.execute("delete from admin_core.menus where path='/pages/trang-moi-khong-mac-dinh'")
+        db.execute("delete from admin_core.users where id=%s", (user_id,))
+    reader.close()
+
+
 def test_maxtool_accepts_published_releases_with_manual_tags():
     release = {"tag_name": "Foxit_PDF_Editor_Pro_2024.1.0.23997", "draft": False, "prerelease": False}
     assert published(release)
@@ -64,6 +158,7 @@ def test_maxtool_upload_is_admin_only(client, database, monkeypatch):
     assert received == [("Tool mẫu", b"test")]
     with psycopg.connect(database[0]) as db:
         db.execute("delete from admin_core.user_roles")
+        db.execute("insert into admin_core.user_roles select id,'legacy_maxtool' from admin_core.users where username='admin'")
     reader_catalog = client.get("/maxtool").text
     assert "Đăng tool" not in reader_catalog
     assert 'href="/maxtool/42/edit"' not in reader_catalog

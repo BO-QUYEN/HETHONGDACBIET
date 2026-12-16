@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="data-card foundation-card">
+  <h2>Danh sách nhóm quyền</h2>
+  <form method="get" class="foundation-actions">
+    <label>Tìm nhóm <input type="search" name="q" value="{{ q }}" maxlength="120"></label>
+    <label>Trạng thái <select name="status">
+      <option value="">Tất cả</option><option value="active"{% if status_filter == 'active' %} selected{% endif %}>Hoạt động</option>
+      <option value="inactive"{% if status_filter == 'inactive' %} selected{% endif %}>Đã tắt</option>
+    </select></label>
+    <button class="btn-secondary">Lọc</button>
+  </form>
+  <div class="foundation-table"><table>
+  <thead><tr><th>Mã</th><th>Tên</th><th>Mô tả</th><th>Chức năng</th><th>Tài khoản</th><th>Trạng thái</th><th>Ngày tạo</th><th>Cập nhật</th><th>Thao tác</th></tr></thead>
+  <tbody>{% for role in roles %}<tr>
+    <td>{{ role.code }}</td><td>{{ role.name }}</td><td>{{ role.description }}</td>
+    <td>{{ role.menus | length }}</td><td>{{ role.members | length }}</td>
+    <td>{{ "Hoạt động" if role.is_active else "Đã tắt" }}</td>
+    <td>{{ role.created_at | local_time }}</td><td>{{ role.updated_at | local_time }}</td>
+    <td>{% if role.code != 'super_admin' %}
+      <a href="?code={{ role.code | urlencode }}">Chỉnh sửa / Xóa</a> ·
+      <a href="?code={{ role.code | urlencode }}&amp;copy=true">Nhân bản</a>
+    {% endif %}</td>
+  </tr>{% endfor %}</tbody></table></div>
+  <nav class="foundation-actions" aria-label="Phân trang nhóm quyền">
+    {% if page > 1 %}<a href="?q={{ q | urlencode }}&amp;status={{ status_filter | urlencode }}&amp;page={{ page - 1 }}">Trang trước</a>{% endif %}
+    <span>Trang {{ page }}</span>
+    {% if has_more %}<a href="?q={{ q | urlencode }}&amp;status={{ status_filter | urlencode }}&amp;page={{ page + 1 }}">Trang tiếp</a>{% endif %}
+  </nav>
+</section>
+<section class="data-card foundation-card">
+  <h2>{{ "Chỉnh sửa nhóm quyền" if selected and selected.code else "Thêm nhóm quyền" }}</h2>
+  <form method="post" class="foundation-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="code" value="{{ selected.code if selected else '' }}">
+    <input type="hidden" name="source_code" value="{{ selected.source_code or '' if selected else '' }}">
+    <label>Tên nhóm <input class="form-control" name="name" value="{{ selected.name if selected else '' }}" maxlength="120" required></label>
+    <label>Mô tả <textarea class="form-control" name="description" maxlength="500">{{ selected.description if selected else '' }}</textarea></label>
+    <label><input type="checkbox" name="active" value="true"{% if not selected or selected.is_active %} checked{% endif %}> Hoạt động</label>
+    <div class="foundation-actions">
+      <label>Tìm chức năng <input type="search" id="permission-search"></label>
+      <button type="button" data-tree-command="check">Chọn tất cả</button>
+      <button type="button" data-tree-command="clear">Bỏ chọn tất cả</button>
+      <button type="button" data-tree-command="open">Mở rộng tất cả</button>
+      <button type="button" data-tree-command="close">Thu gọn tất cả</button>
+      <button type="button" id="permission-preview">Xem trước menu</button>
+    </div>
+    <ul id="permission-tree">{% for item in tree recursive %}
+      <li>{% if item.children %}<details open><summary>
+        <input type="checkbox" data-folder aria-label="Chọn nhánh {{ item.name }}"> {{ item.name }}
+        </summary><ul>{{ loop(item.children) }}</ul></details>
+      {% elif item.code not in ('catalog','roles','assignments','system_logs') %}
+        <label><input name="menus" value="{{ item.id }}" type="checkbox"{% if selected and item.id in selected.menus %} checked{% endif %}> {{ item.name }}</label>
+      {% else %}{{ item.name }} · Super Admin{% endif %}</li>
+    {% endfor %}</ul>
+    <ul id="permission-preview-list" hidden aria-label="Xem trước menu"></ul>
+    <button class="btn-primary">Lưu cấu hình</button><a href="/system/roles">Hủy</a>
+  </form>
+  {% if selected and selected.code %}
+  <form method="post" class="foundation-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="code" value="{{ selected.code }}">
+    <p>Tài khoản đang dùng nhóm ({{ selected.members | length }}): {{ selected.members | join(', ') or 'Không có' }}</p>
+    <label><input name="confirm_delete" type="checkbox" value="true" required> Xác nhận xóa nhóm</label>
+    <button type="submit" class="btn-secondary">Xóa nhóm</button>
+  </form>
+  {% endif %}
+</section>
+<script defer src="/static/system-tree.js"></script>
+{% endblock %}

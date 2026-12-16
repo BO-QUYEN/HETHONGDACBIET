@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="data-card foundation-card">
+  <form method="get" class="foundation-actions">
+    <label>Tìm tài khoản <input type="search" name="q" value="{{ q }}" maxlength="120"></label>
+    <label>Nhóm <select name="role"><option value="">Tất cả</option>
+      {% for role in roles %}<option value="{{ role.code }}"{% if role.code == role_filter %} selected{% endif %}>{{ role.name }}</option>{% endfor %}
+    </select></label>
+    <label>Trạng thái <select name="status"><option value="">Tất cả</option>
+      <option value="active"{% if status_filter == 'active' %} selected{% endif %}>Hoạt động</option>
+      <option value="inactive"{% if status_filter == 'inactive' %} selected{% endif %}>Đã khóa</option>
+    </select></label>
+    <button class="btn-secondary">Lọc</button>
+  </form>
+  <form method="post" class="foundation-form" id="assignment-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="foundation-table"><table>
+      <thead><tr><th>Chọn</th><th>Tên đăng nhập</th><th>Họ và tên</th><th>Nhóm hiện tại</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+      <tbody>{% for user in users %}<tr>
+        <td><input type="checkbox" name="users" value="{{ user.id }}" aria-label="Chọn {{ user.username }}"{% if selected and selected.id == user.id %} checked{% endif %}></td>
+        <td>{{ user.username }}</td><td>{{ user.full_name }}</td><td>{{ user.groups | join(', ') }}</td>
+        <td>{{ "Hoạt động" if user.active else "Đã khóa" }}</td>
+        <td><a href="?user={{ user.id }}">Cấu hình</a></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <fieldset><legend>Nhóm quyền</legend>
+      {% for role in roles if role.code != 'super_admin' %}
+      <label><input type="checkbox" name="groups_selected" value="{{ role.code }}"{% if selected and role.code in selected.groups and role.is_active %} checked{% endif %}> {{ role.name }}{% if not role.is_active %} · Đã tắt{% endif %}</label>
+      {% endfor %}
+    </fieldset>
+    <label>Thao tác <select name="mode"><option value="add">Gán</option><option value="remove">Thu hồi</option><option value="replace">Thay thế toàn bộ nhóm thường</option></select></label>
+    <p id="assignment-count" role="status">{{ 1 if selected else 0 }} tài khoản được chọn</p>
+    <label><input type="checkbox" name="confirmed" value="true" required> Xác nhận thay đổi</label>
+    <button class="btn-primary">Lưu cấu hình</button>
+  </form>
+</section>
+{% if selected %}
+<section class="data-card foundation-card">
+  <h2>Sidebar hiện tại của {{ selected.username }}</h2>
+  {% if preview %}<ul>{% for item in preview recursive %}<li>{{ item.name }}
+    {% if item.children %}<ul>{{ loop(item.children) }}</ul>{% endif %}
+  </li>{% endfor %}</ul>{% else %}<p>Tài khoản chưa có chức năng hoạt động.</p>{% endif %}
+</section>
+{% endif %}
+<script defer src="/static/system-tree.js"></script>
+{% endblock %}
