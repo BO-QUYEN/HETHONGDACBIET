@@ -128,6 +128,7 @@ def test_maxtool_upload_is_admin_only(client, database, monkeypatch):
     assert received == [("Tool mẫu", b"test")]
     with psycopg.connect(database[0]) as db:
         db.execute("delete from admin_core.user_roles")
+        db.execute("insert into admin_core.user_roles select id,'legacy_maxtool' from admin_core.users where username='admin'")
     reader_catalog = client.get("/maxtool").text
     assert "Đăng tool" not in reader_catalog
     assert 'href="/maxtool/42/edit"' not in reader_catalog

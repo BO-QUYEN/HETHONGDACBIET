@@ -21,4 +21,4 @@
 | `/pages/{slug}` | GET | Trang động theo danh mục |
 | `/session/home`, `/session/menu-revision` | GET | Điều hướng an toàn và kiểm tra thay đổi quyền |
 
-Các quyền được hợp theo ID danh mục qua nhóm đang hoạt động và đọc lại trên mỗi yêu cầu. Các thao tác quản trị cốt lõi yêu cầu Super Admin. Max tool giữ chính sách truy cập dành cho mọi tài khoản đã đăng nhập và các thao tác ghi vẫn kiểm tra điều kiện hiện hành. Các quyền thao tác kế thừa vẫn được giữ để tránh mở rộng quyền của tài khoản đã tồn tại.
+Các quyền được hợp theo ID danh mục qua nhóm đang hoạt động và đọc lại trên mỗi yêu cầu. Các thao tác quản trị cốt lõi yêu cầu Super Admin. Migration giữ quyền Max tool của các tài khoản đã tồn tại qua nhóm `legacy_maxtool`. Tài khoản tạo mới cần được gán nhóm có quyền truy cập. Các quyền thao tác kế thừa vẫn được giữ để tránh mở rộng quyền của tài khoản đã tồn tại.

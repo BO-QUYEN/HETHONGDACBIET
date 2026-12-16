@@ -518,7 +518,6 @@ def system_assignments(request: Request, q: str = Query("", max_length=120), sta
                     for menu in group["menus"]}
         if "super_admin" in selected["groups"]:
             assigned = {row["id"] for row in rows}
-        assigned.update(row["id"] for row in rows if row["code"] == "maxtool")
         preview = catalog_tree(rows, assigned if selected["active"] else set())
     return render(request, "system_assignments.html", section=ASSIGNMENTS, account=account,
                   users=matched, roles=roles, selected=selected, preview=preview, q=q, status=status, role_filter=role)

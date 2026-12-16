@@ -75,6 +75,10 @@ on legacy.permission=rp.permission_code
 join admin_core.menus m using(code);
 
 -- Max tool previously required only a valid session.
+insert into admin_core.roles(code,name,description)
+values ('legacy_maxtool','Truy cập Max tool kế thừa','Quyền Max tool của các tài khoản đã tồn tại trước migration.');
 insert into admin_core.role_menus
-select r.code,m.id from admin_core.roles r cross join admin_core.menus m where m.code='maxtool';
+select 'legacy_maxtool',m.id from admin_core.menus m where m.code='maxtool';
+insert into admin_core.user_roles
+select id,'legacy_maxtool' from admin_core.users on conflict do nothing;
 commit;

@@ -12,8 +12,8 @@ ACCOUNT_COLUMNS = """
     array(select distinct rp.permission_code from admin_core.user_roles ur
           join admin_core.role_permissions rp using (role_code) join admin_core.roles r on r.code=ur.role_code
           where ur.user_id = u.id and r.is_active) as permissions,
-    array(select id from granted where user_id = u.id or code = 'maxtool') as menu_ids,
-    array(select code from granted where user_id = u.id or code = 'maxtool') as menu_codes
+    array(select id from granted where user_id = u.id) as menu_ids,
+    array(select code from granted where user_id = u.id) as menu_codes
 """
 
 
