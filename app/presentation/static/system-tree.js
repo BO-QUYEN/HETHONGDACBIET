@@ -30,13 +30,51 @@ if (permissionTree) {
       }
     });
   }
+  const search = document.querySelector("#permission-search");
+  search.addEventListener("input", () => {
+    const query = search.value.trim().toLocaleLowerCase("vi");
+    for (const item of Array.from(permissionTree.querySelectorAll("li")).reverse()) {
+      item.hidden = Boolean(query && !item.textContent.toLocaleLowerCase("vi").includes(query));
+      const branch = item.querySelector(":scope > details");
+      if (branch && query && !item.hidden) branch.open = true;
+    }
+  });
+  const preview = document.querySelector("#permission-preview-list");
+  function addPreview(source, destination) {
+    for (const item of source.children) {
+      const branch = item.querySelector(":scope > details");
+      const leaf = item.querySelector(':scope > label input[name="menus"]');
+      if (!branch && !leaf?.checked) continue;
+      const entry = document.createElement("li");
+      if (branch) {
+        const children = document.createElement("ul");
+        addPreview(branch.querySelector(":scope > ul"), children);
+        if (!children.childElementCount) continue;
+        entry.textContent = branch.querySelector(":scope > summary").textContent.trim();
+        entry.append(children);
+      } else {
+        entry.textContent = leaf.parentElement.textContent.trim();
+      }
+      destination.append(entry);
+    }
+  }
+  document.querySelector("#permission-preview").addEventListener("click", () => {
+    preview.replaceChildren();
+    addPreview(permissionTree, preview);
+    if (!preview.childElementCount) {
+      const empty = document.createElement("li");
+      empty.textContent = "Chưa chọn chức năng.";
+      preview.append(empty);
+    }
+    preview.hidden = !preview.hidden;
+  });
   refresh();
 }
 
 const assignmentForm = document.querySelector("#assignment-form");
 if (assignmentForm) {
   assignmentForm.addEventListener("change", event => {
-    if (!event.target.matches('input[name="users"]')) return;
+    if (event.target.name === "confirmed") return;
     const count = assignmentForm.querySelectorAll('input[name="users"]:checked').length;
     document.querySelector("#assignment-count").textContent = count + " tài khoản được chọn";
     assignmentForm.elements.confirmed.checked = false;
@@ -45,6 +83,13 @@ if (assignmentForm) {
 
 const moveForm = document.querySelector("#catalog-move");
 if (moveForm) {
+  for (const button of document.querySelectorAll("[data-catalog-expand]")) {
+    button.addEventListener("click", () => {
+      for (const branch of document.querySelectorAll("#catalog-tree details[data-catalog-branch]")) {
+        branch.open = button.dataset.catalogExpand === "open";
+      }
+    });
+  }
   let source;
   document.querySelector("#catalog-tree").addEventListener("dragstart", event => {
     const handle = event.target.closest("[data-catalog-id]");

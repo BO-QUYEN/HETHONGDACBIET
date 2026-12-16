@@ -2,6 +2,14 @@
 {% block content %}
 <section class="data-card foundation-card">
   <h2>Danh sách nhóm quyền</h2>
+  <form method="get" class="foundation-actions">
+    <label>Tìm nhóm <input type="search" name="q" value="{{ q }}" maxlength="120"></label>
+    <label>Trạng thái <select name="status">
+      <option value="">Tất cả</option><option value="active"{% if status == 'active' %} selected{% endif %}>Hoạt động</option>
+      <option value="inactive"{% if status == 'inactive' %} selected{% endif %}>Đã tắt</option>
+    </select></label>
+    <button class="btn-secondary">Lọc</button>
+  </form>
   <div class="foundation-table"><table>
   <thead><tr><th>Mã</th><th>Tên</th><th>Mô tả</th><th>Chức năng</th><th>Tài khoản</th><th>Trạng thái</th><th>Ngày tạo</th><th>Cập nhật</th><th>Thao tác</th></tr></thead>
   <tbody>{% for role in roles %}<tr>
@@ -14,6 +22,11 @@
       <a href="?code={{ role.code | urlencode }}&amp;copy=true">Nhân bản</a>
     {% endif %}</td>
   </tr>{% endfor %}</tbody></table></div>
+  <nav class="foundation-actions" aria-label="Phân trang nhóm quyền">
+    {% if page > 1 %}<a href="?q={{ q | urlencode }}&amp;status={{ status | urlencode }}&amp;page={{ page - 1 }}">Trang trước</a>{% endif %}
+    <span>Trang {{ page }}</span>
+    {% if has_more %}<a href="?q={{ q | urlencode }}&amp;status={{ status | urlencode }}&amp;page={{ page + 1 }}">Trang tiếp</a>{% endif %}
+  </nav>
 </section>
 <section class="data-card foundation-card">
   <h2>{{ "Chỉnh sửa nhóm quyền" if selected and selected.code else "Thêm nhóm quyền" }}</h2>
@@ -24,10 +37,12 @@
     <label>Mô tả <textarea class="form-control" name="description" maxlength="500">{{ selected.description if selected else '' }}</textarea></label>
     <label><input type="checkbox" name="active" value="true"{% if not selected or selected.is_active %} checked{% endif %}> Hoạt động</label>
     <div class="foundation-actions">
+      <label>Tìm chức năng <input type="search" id="permission-search"></label>
       <button type="button" data-tree-command="check">Chọn tất cả</button>
       <button type="button" data-tree-command="clear">Bỏ chọn tất cả</button>
       <button type="button" data-tree-command="open">Mở rộng tất cả</button>
       <button type="button" data-tree-command="close">Thu gọn tất cả</button>
+      <button type="button" id="permission-preview">Xem trước menu</button>
     </div>
     <ul id="permission-tree">{% for item in tree recursive %}
       <li>{% if item.children %}<details open><summary>
@@ -37,6 +52,7 @@
         <label><input name="menus" value="{{ item.id }}" type="checkbox"{% if selected and item.id in selected.menus %} checked{% endif %}> {{ item.name }}</label>
       {% else %}{{ item.name }} · Super Admin{% endif %}</li>
     {% endfor %}</ul>
+    <ul id="permission-preview-list" hidden aria-label="Xem trước menu"></ul>
     <button class="btn-primary">Lưu cấu hình</button><a href="/system/roles">Hủy</a>
   </form>
   {% if selected and selected.code %}

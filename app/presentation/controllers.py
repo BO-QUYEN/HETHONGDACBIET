@@ -459,15 +459,22 @@ def move_catalog_node(request: Request, node: int = Form(..., gt=0),
 
 
 @router.get(ROLES.path)
-def system_roles(request: Request, code: str = "", copy: bool = False, account=Depends(require(ROLES.permission))):
+def system_roles(request: Request, code: str = "", copy: bool = False,
+                 q: str = Query("", max_length=120), status: str = "",
+                 page: int = Query(1, ge=1, le=5000), account=Depends(require(ROLES.permission))):
     with request.app.state.repository.transaction() as db:
         roles = groups(db)
         tree = catalog_tree(request.app.state.repository.menu_rows(db))
     selected = next((role for role in roles if role["code"] == code and code != "super_admin"), None)
     if copy and selected:
         selected = {**selected, "code": "", "name": selected["name"] + " Bản sao", "members": []}
+    matched = [role for role in roles if q.casefold() in
+               f"{role['code']} {role['name']} {role['description']}".casefold()
+               and (status not in {"active", "inactive"} or role["is_active"] == (status == "active"))]
+    offset = (page - 1) * 25
     return render(request, "system_roles.html", section=ROLES, account=account,
-                  roles=roles, tree=tree, selected=selected)
+                  roles=matched[offset:offset + 25], tree=tree, selected=selected,
+                  q=q, status=status, page=page, has_more=len(matched) > offset + 25)
 
 
 @router.post(ROLES.path, dependencies=[Depends(check_csrf)])
@@ -495,11 +502,26 @@ def role_snapshot(db, code):
 
 
 @router.get(ASSIGNMENTS.path)
-def system_assignments(request: Request, account=Depends(require(ASSIGNMENTS.permission))):
+def system_assignments(request: Request, q: str = Query("", max_length=120), status: str = "",
+                       role: str = "", user: UUID | None = None,
+                       account=Depends(require(ASSIGNMENTS.permission))):
     with request.app.state.repository.transaction() as db:
         users, roles = accounts(db), groups(db)
+        rows = request.app.state.repository.menu_rows(db)
+    selected = next((item for item in users if item["id"] == user), None)
+    matched = [item for item in users if q.casefold() in f"{item['username']} {item['full_name']}".casefold()
+               and (not role or role in item["groups"])
+               and (status not in {"active", "inactive"} or item["active"] == (status == "active"))]
+    preview = []
+    if selected:
+        assigned = {menu for group in roles if group["is_active"] and group["code"] in selected["groups"]
+                    for menu in group["menus"]}
+        if "super_admin" in selected["groups"]:
+            assigned = {row["id"] for row in rows}
+        assigned.update(row["id"] for row in rows if row["code"] == "maxtool")
+        preview = catalog_tree(rows, assigned if selected["active"] else set())
     return render(request, "system_assignments.html", section=ASSIGNMENTS, account=account,
-                  users=users, roles=roles)
+                  users=matched, roles=roles, selected=selected, preview=preview, q=q, status=status, role_filter=role)
 
 
 @router.post(ASSIGNMENTS.path, dependencies=[Depends(check_csrf)])

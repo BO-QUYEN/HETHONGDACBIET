@@ -21,6 +21,8 @@
 </section>
 <section class="data-card foundation-card">
   <h2>Cây chức năng</h2>
+  <div class="foundation-actions"><button type="button" data-catalog-expand="open">Mở rộng tất cả</button>
+    <button type="button" data-catalog-expand="close">Thu gọn tất cả</button></div>
   <form method="post" action="/system/catalog/move/node" id="catalog-move" hidden>
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="node">
     <input type="hidden" name="destination"><input type="hidden" name="placement">
@@ -29,7 +31,7 @@
   <ul id="catalog-tree">
   {% for item in tree recursive %}
     <li>
-      {% if item.children %}<details open><summary>{% endif %}
+      {% if item.children %}<details data-catalog-branch open><summary>{% endif %}
       <svg class="nav-svg" aria-hidden="true"><use href="#icon-{{ item.icon }}"></use></svg>
       <strong draggable="true" data-catalog-id="{{ item.id }}" data-drop-id="{{ item.id }}" data-drop-placement="before">{{ item.name }}</strong> · {{ item.code }} · {{ item.sort_order }} ·
       {{ "Hoạt động" if item.is_active else "Đã tắt" }}{% if item.path %} · <code>{{ item.path }}</code>{% endif %}
