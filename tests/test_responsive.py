@@ -17,6 +17,7 @@ def test_responsive_navigation(server, engine, widths):
         page_errors = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.goto(server + "/login")
+        assert page.locator("body").evaluate("(element) => getComputedStyle(element).backgroundColor") == "rgb(8, 15, 31)"
         for width in widths:
             page.set_viewport_size({"width": width, "height": 900})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), ("/login", width)
@@ -41,6 +42,7 @@ def test_responsive_navigation(server, engine, widths):
                                    "/system/assignments", "/system/logs"))
                 for route in routes:
                     page.goto(server + route)
+                    assert page.locator("body").evaluate("(element) => getComputedStyle(element).colorScheme") == "dark"
                     if route.startswith("/system/") or route == "/account/manage":
                         assert page.locator(".system-admin").is_visible()
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (route, viewport_width)

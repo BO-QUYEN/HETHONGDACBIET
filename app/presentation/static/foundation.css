@@ -187,3 +187,76 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+.vnpt-dark {
+  color-scheme: dark;
+  --navy-base: #080f1f;
+  --navy-panel: #101c31;
+  --navy-raised: #172844;
+  --navy-line: #334b6c;
+  --text-primary: #edf4ff;
+  --text-secondary: #b2c5e1;
+  --primary: #8bc7ff;
+  --foundation-primary: #8bc7ff;
+  background: var(--navy-base) !important;
+  color: var(--text-primary) !important;
+}
+.vnpt-dark :is(.app-shell, .app-main) {
+  background: var(--navy-base) !important;
+  color: var(--text-primary);
+}
+.vnpt-dark :is(.sidebar, .data-card, .foundation-dialog, .login-stage, .login-panel-wrap, .login-card-upgraded) {
+  background: var(--navy-panel) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--navy-line) !important;
+}
+.vnpt-dark .login-visual { background: #0b1427 !important; }
+.vnpt-dark :is(.foundation-user-panel, .menu-button, .btn-secondary) {
+  background: var(--navy-raised) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--navy-line) !important;
+}
+.vnpt-dark :is(.nav-item:hover, .nav-item.active, .nav-group summary:hover, .foundation-user summary:hover,
+               .foundation-user[open] summary, .system-admin button[type="button"]) {
+  background: var(--navy-raised) !important;
+  border-color: var(--navy-line) !important;
+}
+.vnpt-dark :is(.nav-item, .nav-group summary, .page-header, .login-brand-lockup) {
+  color: var(--text-primary) !important;
+}
+.vnpt-dark :is(.nav-item.active, .foundation-table a, .login-password-control) { color: var(--primary) !important; }
+.vnpt-dark :is(.btn-primary, .login-submit) {
+  background: #185bc9 !important;
+  color: #fff !important;
+  border-color: #4c86dd !important;
+}
+.vnpt-dark :is(.btn-primary, .login-submit):hover { background: #2055a9 !important; }
+.vnpt-dark :is(.form-control, input:not([type="checkbox"]):not([type="hidden"]), select, textarea) {
+  background: #0c1629 !important;
+  color: var(--text-primary) !important;
+  border-color: var(--navy-line) !important;
+}
+.vnpt-dark :is(input, textarea)::placeholder { color: #a0b3d0 !important; opacity: 1; }
+.vnpt-dark :is(.foundation-table thead, .foundation-table tbody tr:nth-child(even)) {
+  background: var(--navy-raised) !important;
+  color: var(--text-primary) !important;
+}
+.vnpt-dark .foundation-table :is(th, td) {
+  border-color: var(--navy-line) !important;
+  color: var(--text-primary) !important;
+}
+.vnpt-dark .foundation-table a.btn-primary { color: #fff !important; }
+.vnpt-dark .system-admin {
+  --admin-line: var(--navy-line);
+  --admin-panel: var(--navy-raised);
+  --admin-ink: var(--text-primary);
+}
+.vnpt-dark :is(.foundation-grid dt, .foundation-sidebar-version, .foundation-empty, .subtitle) {
+  color: var(--text-secondary) !important;
+  border-color: var(--navy-line) !important;
+}
+.vnpt-dark :is(.foundation-badge, .notice) { background: #1d365a !important; color: #d4e8ff !important; }
+.vnpt-dark .foundation-badge.success { background: #14392f !important; color: #b3f5d2 !important; }
+.vnpt-dark :is(.foundation-badge.failure, .foundation-badge.error) { background: #492334 !important; color: #ffd6df !important; }
+.vnpt-dark :is(.notice.warning, .foundation-badge.warning) { background: #48351c !important; color: #ffe1a7 !important; }
+.vnpt-dark :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
