@@ -133,5 +133,3 @@ def move_node(db, node_id, destination, placement):
     return {"parent_id": node["parent_id"], "sort_order": node["sort_order"]}, {
         "parent_id": parent, "sort_order": position + 1,
     }
-
-
