@@ -17,6 +17,11 @@ EVENTS = {
     "create": "Thêm dữ liệu", "update": "Cập nhật dữ liệu", "delete": "Xóa dữ liệu",
     "database_error": "Lỗi cơ sở dữ liệu", "system_error": "Lỗi hệ thống",
     "rate_limit": "Giới hạn đăng nhập", "export": "Xuất nhật ký", "download": "Tải tệp",
+    "account_lock": "Khóa tài khoản", "account_unlock": "Mở khóa tài khoản",
+    "session_revoke": "Buộc đăng xuất", "password_reset": "Đặt lại mật khẩu",
+    "menu_move": "Di chuyển chức năng", "role_copy": "Nhân bản nhóm quyền",
+    "role_assign": "Gán nhóm quyền", "role_revoke": "Thu hồi nhóm quyền",
+    "role_replace": "Thay thế nhóm quyền",
 }
 MODULES = {"auth": "Đăng nhập", "dashboard": "Tổng quan", "audit": "Nhật ký sử dụng",
            "account": "Tài khoản", "system": "Hệ thống", "browser": "Trình duyệt",

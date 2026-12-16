@@ -451,7 +451,7 @@ def move_catalog_node(request: Request, node: int = Form(..., gt=0),
     try:
         with request.app.state.repository.transaction() as db:
             before, after = move_node(db, node, destination, placement)
-            request.app.state.audit.record(request.state.request_id, "system", "update", account, db=db,
+            request.app.state.audit.record(request.state.request_id, "system", "menu_move", account, db=db,
                                           target=f"menu:{node}", before=before, after=after)
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
@@ -467,7 +467,8 @@ def system_roles(request: Request, code: str = "", copy: bool = False,
         tree = catalog_tree(request.app.state.repository.menu_rows(db))
     selected = next((role for role in roles if role["code"] == code and code != "super_admin"), None)
     if copy and selected:
-        selected = {**selected, "code": "", "name": selected["name"] + " Bản sao", "members": []}
+        selected = {**selected, "source_code": selected["code"], "code": "",
+                    "name": selected["name"] + " Bản sao", "members": []}
     matched = [role for role in roles if q.casefold() in
                f"{role['code']} {role['name']} {role['description']}".casefold()
                and (status not in {"active", "inactive"} or role["is_active"] == (status == "active"))]
@@ -480,15 +481,18 @@ def system_roles(request: Request, code: str = "", copy: bool = False,
 @router.post(ROLES.path, dependencies=[Depends(check_csrf)])
 def change_system_roles(request: Request, code: str = Form("", max_length=64),
                         name: str = Form("", max_length=120), description: str = Form("", max_length=500),
+                        source_code: str = Form("", max_length=64),
                         active: bool = Form(False), menus: list[int] = Form(default=[]),
                         confirm_delete: bool = Form(False), account=Depends(require(ROLES.permission))):
     try:
         with request.app.state.repository.transaction() as db:
             db.execute("select pg_advisory_xact_lock(601632)")
             before = role_snapshot(db, code)
+            if source_code and (code or confirm_delete or source_code == "super_admin" or not role_snapshot(db, source_code)):
+                raise ValueError("Nhóm quyền nguồn không hợp lệ.")
             saved_code = save_group(db, code, name, description, active, menus, confirm_delete)
             after = role_snapshot(db, saved_code)
-            action = "delete" if confirm_delete else "update" if code else "create"
+            action = "role_copy" if source_code else "delete" if confirm_delete else "update" if code else "create"
             request.app.state.audit.record(request.state.request_id, "system", action, account, db=db,
                                           target=f"role:{saved_code}", before=before, after=after)
     except ValueError as error:
@@ -535,7 +539,8 @@ def change_assignments(request: Request, users: list[UUID] = Form(default=[]),
             before = {str(row["id"]): row["groups"] for row in accounts(db) if row["id"] in users}
             assign_groups(db, users, groups_selected, mode)
             after = {str(row["id"]): row["groups"] for row in accounts(db) if row["id"] in users}
-            request.app.state.audit.record(request.state.request_id, "system", "update", account, db=db,
+            action = {"add": "role_assign", "remove": "role_revoke", "replace": "role_replace"}[mode]
+            request.app.state.audit.record(request.state.request_id, "system", action, account, db=db,
                                           target=f"user_roles:{mode}", before=before, after=after)
     except ValueError as error:
         raise HTTPException(400, str(error)) from None

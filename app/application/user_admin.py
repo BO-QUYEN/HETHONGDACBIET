@@ -46,4 +46,6 @@ def change_user(db, user_id, operation, username, name, password):
     if operation in {"lock", "reset", "revoke"}:
         db.execute("delete from admin_core.sessions where user_id=%s", (user_id,))
     after = db.execute("select username,full_name,active from admin_core.users where id=%s", (user_id,)).fetchone()
-    return {"reset": "password_change", "revoke": "logout"}.get(operation, "update"), username, before, after
+    action = {"reset": "password_reset", "revoke": "session_revoke",
+              "lock": "account_lock", "unlock": "account_unlock"}.get(operation, "update")
+    return action, username, before, after

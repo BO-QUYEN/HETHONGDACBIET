@@ -81,7 +81,7 @@ def test_group_assignment_changes_dynamic_url_access_for_existing_session(client
     assert reader.get("/pages/trang-moi-khong-mac-dinh").status_code == 403
     assert "Nhóm kiểm thử Bản sao" in client.get(f"/system/roles?code={code}&copy=true").text
     assert client.post("/system/roles", data={
-        "csrf": csrf, "name": "Nhóm kiểm thử Bản sao", "active": "true", "menus": menu_id,
+        "csrf": csrf, "name": "Nhóm kiểm thử Bản sao", "active": "true", "menus": menu_id, "source_code": code,
     }, follow_redirects=False).status_code == 303
     with psycopg.connect(database[0]) as db:
         copy_code = db.execute("select code from admin_core.roles where name='Nhóm kiểm thử Bản sao'").fetchone()[0]
@@ -111,6 +111,7 @@ def test_group_assignment_changes_dynamic_url_access_for_existing_session(client
     with psycopg.connect(database[0]) as db:
         assert not db.execute("select 1 from admin_core.role_menus where menu_id=%s", (menu_id,)).fetchone()
         assert db.execute("select 1 from admin_core.audit_logs where target='user_roles:remove'").fetchone()
+        assert db.execute("select 1 from admin_core.audit_logs where action='role_copy'").fetchone()
         db.execute("delete from admin_core.roles where code=%s", (copy_code,))
         db.execute("delete from admin_core.menus where path='/pages/trang-moi-khong-mac-dinh'")
         db.execute("delete from admin_core.users where id=%s", (user_id,))

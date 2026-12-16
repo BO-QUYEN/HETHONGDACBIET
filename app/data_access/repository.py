@@ -122,7 +122,7 @@ class Repository:
             ("username", "lower(username) = lower(%s)"), ("module", "module = %s"),
             ("action", "action = %s"), ("result", "result = %s"), ("severity", "severity = %s"),
             ("start", "occurred_at >= %s"), ("end", "occurred_at < %s"),
-            ("q", "strpos(lower(concat_ws(' ', username, module, action, description)), lower(%s)) > 0"),
+            ("q", "strpos(lower(concat_ws(' ', username, module, action, description, target)), lower(%s)) > 0"),
         ):
             if key in filters:
                 clauses.append(operator)
