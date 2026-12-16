@@ -35,8 +35,14 @@ def test_responsive_navigation(server, engine, widths):
                 dimensions.append((844, 390))
             for viewport_width, height in dimensions:
                 page.set_viewport_size({"width": viewport_width, "height": height})
-                for route in ("/", "/audit", "/account"):
+                routes = ["/", "/audit", "/account"]
+                if viewport_width in (390, 768, 1440):
+                    routes.extend(("/account/manage", "/system/catalog", "/system/roles",
+                                   "/system/assignments", "/system/logs"))
+                for route in routes:
                     page.goto(server + route)
+                    if route.startswith("/system/") or route == "/account/manage":
+                        assert page.locator(".system-admin").is_visible()
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (route, viewport_width)
                     if viewport_width >= 1024:
                         nav = page.get_by_role("navigation", name="Điều hướng chính")
@@ -45,7 +51,7 @@ def test_responsive_navigation(server, engine, widths):
                         assert nav.is_visible()
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     if viewport_width in (390, 768, 1440):
-                        suffix = route.strip("/") or "dashboard"
+                        suffix = route.strip("/").replace("/", "-") or "dashboard"
                         page.screenshot(path=screenshots / f"{engine}-{viewport_width}-{suffix}.png")
                 if viewport_width < 1024:
                     page.get_by_role("button", name="Menu điều hướng").click()
