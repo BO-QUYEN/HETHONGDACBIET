@@ -29,6 +29,39 @@
       <strong>{{ item.name }}</strong> · {{ item.code }} · {{ item.sort_order }} ·
       {{ "Hoạt động" if item.is_active else "Đã tắt" }}{% if item.path %} · <code>{{ item.path }}</code>{% endif %}
       {% if item.children %}</summary><ul>{{ loop(item.children) }}</ul></details>{% endif %}
+      <details>
+        <summary>Chỉnh sửa {{ item.name }}</summary>
+        <form action="/system/catalog/{{ item.id }}" method="post" class="foundation-form">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label>Tên <input class="form-control" name="name" value="{{ item.name }}" maxlength="120" required></label>
+          <label>Biểu tượng <select name="icon">
+            {% for value, label in [('audit','Trang'),('dashboard','Tổng quan'),('users','Người dùng'),('shield','Quản trị')] %}
+            <option value="{{ value }}"{% if value == item.icon %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select></label>
+          <label>Thứ tự <input type="number" name="order" value="{{ item.sort_order }}" min="0" max="100000"></label>
+          {% if not item.protected %}
+          <label>Cha <select name="parent"><option value="0">Cấp gốc</option>
+            {% for row in rows if row.node_type == 'folder' and row.id != item.id %}
+            <option value="{{ row.id }}"{% if row.id == item.parent_id %} selected{% endif %}>{{ row.name }}</option>{% endfor %}
+          </select></label>
+          {% if item.path %}<label>Đường dẫn <input class="form-control" name="path" value="{{ item.path }}"></label>{% endif %}
+          <label><input type="checkbox" name="active" value="true"{% if item.is_active %} checked{% endif %}> Hoạt động</label>
+          {% endif %}
+          <button class="btn-primary" name="operation" value="save">Lưu</button>
+        </form>
+        {% if not item.protected %}
+        <form action="/system/catalog/{{ item.id }}" method="post" class="foundation-form">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <p>Xóa {{ item.name }}. Nhóm quyền gắn trực tiếp: {{ item.role_codes | join(', ') or 'Không có' }}.</p>
+          {% if item.children %}
+          <p>Danh mục con: {{ item.children | map(attribute='name') | join(', ') }}.</p>
+          <label>Cách xử lý <select name="operation"><option value="branch">Xóa toàn bộ nhánh</option><option value="promote">Đưa các mục con lên cấp cha</option></select></label>
+          {% else %}<input type="hidden" name="operation" value="branch">{% endif %}
+          <label><input type="checkbox" name="confirm" value="true" required> Xác nhận xóa</label>
+          <button class="btn-secondary">Xóa</button>
+        </form>
+        {% endif %}
+      </details>
     </li>
   {% endfor %}
   </ul>

@@ -60,7 +60,10 @@ class Repository:
         if db is None:
             with self.transaction() as connection:
                 return self.menu_rows(connection)
-        return db.execute("select * from admin_core.menus order by sort_order, id").fetchall()
+        return db.execute("""
+            select m.*, array(select role_code from admin_core.role_menus where menu_id=m.id order by role_code) as role_codes
+            from admin_core.menus m order by sort_order, id
+        """).fetchall()
 
     def credentials(self, db, username):
         return db.execute("""

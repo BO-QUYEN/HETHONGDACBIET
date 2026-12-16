@@ -13,7 +13,7 @@ from app.application.maxtool import (
     UPDATE_PATH, UPLOAD_PATH, MaxToolNotFound, MaxToolUnavailable, delete_tool, get_tool,
     list_tools, open_download, publish_tool, update_tool,
 )
-from app.application.catalog import catalog_tree, create_node
+from app.application.catalog import catalog_tree, change_node, create_node
 from app.application.permissions import ACCOUNT, AUDIT, CATALOG, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, Section, allowed
 from app.application.remote_browser import RemoteBrowserUnavailable, open_eoffice
 from app.core.security import csrf_valid
@@ -347,6 +347,25 @@ def add_catalog_node(request: Request, name: str = Form(..., max_length=120),
         with request.app.state.repository.transaction() as db:
             create_node(db, name, kind, parent, path.strip(), icon, order, active)
             request.app.state.audit.record(request.state.request_id, "system", "create", account, db=db)
+    except ValueError as error:
+        rows = request.app.state.repository.menu_rows()
+        return render(request, "system_catalog.html", 400, account=account, section=CATALOG,
+                      rows=rows, tree=catalog_tree(rows), error=str(error))
+    return redirect(CATALOG.path)
+
+
+@router.post("/system/catalog/{node_id}", dependencies=[Depends(check_csrf)])
+def edit_catalog_node(request: Request, node_id: int, operation: str = Form(...),
+                      name: str = Form("", max_length=120), parent: int = Form(0, ge=0),
+                      path: str = Form("", max_length=127), icon: str = Form("audit"),
+                      order: int = Form(0, ge=0, le=100000), active: bool = Form(False),
+                      confirm: bool = Form(False), account=Depends(require(CATALOG.permission))):
+    try:
+        if operation in {"branch", "promote"} and not confirm:
+            raise ValueError("Cần xác nhận trước khi xóa.")
+        with request.app.state.repository.transaction() as db:
+            action = change_node(db, node_id, operation, name, parent, path.strip(), icon, order, active)
+            request.app.state.audit.record(request.state.request_id, "system", action, account, db=db)
     except ValueError as error:
         rows = request.app.state.repository.menu_rows()
         return render(request, "system_catalog.html", 400, account=account, section=CATALOG,
