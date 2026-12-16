@@ -30,6 +30,8 @@
 .foundation-table :is(th, td) { padding: .75rem; border-bottom: 1px solid #dce8f2; white-space: nowrap; }
 .foundation-table thead { background: #eaf4fc; color: #173f66; }
 .foundation-table a { color: var(--foundation-primary); text-decoration: underline; }
+.catalog-drop { padding: .35rem .6rem; border: 1px dashed #9bbad8; border-radius: .35rem; margin: .4rem 0; }
+[data-catalog-id] { cursor: grab; }
 .maxtool-table { margin-top: .8rem; }
 .maxtool-table table { min-width: 32rem; table-layout: fixed; }
 .maxtool-table .maxtool-name-col { width: 25%; }

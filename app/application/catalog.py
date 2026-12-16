@@ -102,3 +102,36 @@ def change_node(db, node_id, operation, name, parent, path, icon, order, active)
     return "update"
 
 
+def move_node(db, node_id, destination, placement):
+    db.execute("select pg_advisory_xact_lock(601632)")
+    rows = db.execute("select * from admin_core.menus order by sort_order,id").fetchall()
+    nodes = {row["id"]: row for row in rows}
+    node = nodes.get(node_id)
+    target = nodes.get(destination)
+    if not node or placement not in {"before", "inside", "root"} or (
+        placement != "root" and (not target or target["id"] == node_id)
+    ):
+        raise ValueError("Vị trí di chuyển không hợp lệ.")
+    if placement == "inside" and target["node_type"] != "folder":
+        raise ValueError("Chỉ thư mục mới chứa chức năng con.")
+    parent = None if placement == "root" else destination if placement == "inside" else target["parent_id"]
+    if node["protected"] and parent != node["parent_id"]:
+        raise ValueError("Không thể chuyển vị trí cấp cha của chức năng hệ thống.")
+    ancestor = parent
+    while ancestor is not None:
+        if ancestor == node_id:
+            raise ValueError("Không thể tạo vòng lặp trong cây.")
+        ancestor = nodes[ancestor]["parent_id"]
+    siblings = [row["id"] for row in rows if row["parent_id"] == parent and row["id"] != node_id]
+    position = siblings.index(destination) if placement == "before" else len(siblings)
+    siblings.insert(position, node_id)
+    db.execute("""
+        update admin_core.menus m set parent_id=%s, sort_order=ordered.position,updated_at=now()
+        from unnest(%s::bigint[]) with ordinality ordered(id,position)
+        where m.id=ordered.id
+    """, (parent, siblings))
+    return {"parent_id": node["parent_id"], "sort_order": node["sort_order"]}, {
+        "parent_id": parent, "sort_order": position + 1,
+    }
+
+

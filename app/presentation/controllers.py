@@ -14,7 +14,7 @@ from app.application.maxtool import (
     UPDATE_PATH, UPLOAD_PATH, MaxToolNotFound, MaxToolUnavailable, delete_tool, get_tool,
     list_tools, open_download, publish_tool, update_tool,
 )
-from app.application.catalog import catalog_tree, change_node, create_node
+from app.application.catalog import catalog_tree, change_node, create_node, move_node
 from app.application.groups import accounts, assign_groups, groups, save_group
 from app.application.user_admin import change_user
 from app.application.permissions import ACCOUNT, ASSIGNMENTS, AUDIT, CATALOG, DASHBOARD, EOFFICE, MAXTOOL, MAXTOOL_UPLOAD, ROLES, SYSTEM_LOGS, Section, allowed
@@ -420,6 +420,20 @@ def edit_catalog_node(request: Request, node_id: int, operation: str = Form(...)
         rows = request.app.state.repository.menu_rows()
         return render(request, "system_catalog.html", 400, account=account, section=CATALOG,
                       rows=rows, tree=catalog_tree(rows), error=str(error))
+    return redirect(CATALOG.path)
+
+
+@router.post("/system/catalog/move/node", dependencies=[Depends(check_csrf)])
+def move_catalog_node(request: Request, node: int = Form(..., gt=0),
+                      destination: int = Form(0, ge=0), placement: str = Form(...),
+                      account=Depends(require(CATALOG.permission))):
+    try:
+        with request.app.state.repository.transaction() as db:
+            before, after = move_node(db, node, destination, placement)
+            request.app.state.audit.record(request.state.request_id, "system", "update", account, db=db,
+                                          target=f"menu:{node}", before=before, after=after)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
     return redirect(CATALOG.path)
 
 

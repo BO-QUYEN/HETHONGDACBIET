@@ -21,14 +21,22 @@
 </section>
 <section class="data-card foundation-card">
   <h2>Cây chức năng</h2>
-  <ul>
+  <form method="post" action="/system/catalog/move/node" id="catalog-move" hidden>
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="node">
+    <input type="hidden" name="destination"><input type="hidden" name="placement">
+  </form>
+  <p data-drop-placement="root" data-drop-id="0" class="catalog-drop">Thả tại đây để chuyển mục lên cấp gốc</p>
+  <ul id="catalog-tree">
   {% for item in tree recursive %}
     <li>
       {% if item.children %}<details open><summary>{% endif %}
       <svg class="nav-svg" aria-hidden="true"><use href="#icon-{{ item.icon }}"></use></svg>
-      <strong>{{ item.name }}</strong> · {{ item.code }} · {{ item.sort_order }} ·
+      <strong draggable="true" data-catalog-id="{{ item.id }}" data-drop-id="{{ item.id }}" data-drop-placement="before">{{ item.name }}</strong> · {{ item.code }} · {{ item.sort_order }} ·
       {{ "Hoạt động" if item.is_active else "Đã tắt" }}{% if item.path %} · <code>{{ item.path }}</code>{% endif %}
       {% if item.children %}</summary><ul>{{ loop(item.children) }}</ul></details>{% endif %}
+      {% if item.node_type == 'folder' %}
+      <p data-drop-id="{{ item.id }}" data-drop-placement="inside" class="catalog-drop">Thả vào thư mục {{ item.name }}</p>
+      {% endif %}
       <details>
         <summary>Chỉnh sửa {{ item.name }}</summary>
         <form action="/system/catalog/{{ item.id }}" method="post" class="foundation-form">
@@ -66,4 +74,5 @@
   {% endfor %}
   </ul>
 </section>
+<script defer src="/static/system-tree.js"></script>
 {% endblock %}

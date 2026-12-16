@@ -42,3 +42,30 @@ if (assignmentForm) {
     assignmentForm.elements.confirmed.checked = false;
   });
 }
+
+const moveForm = document.querySelector("#catalog-move");
+if (moveForm) {
+  let source;
+  document.querySelector("#catalog-tree").addEventListener("dragstart", event => {
+    const handle = event.target.closest("[data-catalog-id]");
+    if (!handle) return;
+    source = handle.dataset.catalogId;
+    event.dataTransfer.setData("text/plain", source);
+    event.dataTransfer.effectAllowed = "move";
+  });
+  for (const target of document.querySelectorAll("[data-drop-placement]")) {
+    target.addEventListener("dragover", event => {
+      if (source && source !== target.dataset.dropId) event.preventDefault();
+    });
+    target.addEventListener("drop", event => {
+      if (!source || source === target.dataset.dropId) return;
+      event.preventDefault();
+      moveForm.elements.node.value = source;
+      moveForm.elements.destination.value = target.dataset.dropId;
+      moveForm.elements.placement.value = target.dataset.dropPlacement;
+      source = undefined;
+      moveForm.requestSubmit();
+    });
+  }
+  document.addEventListener("dragend", () => { source = undefined; });
+}
